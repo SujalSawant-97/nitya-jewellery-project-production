@@ -1,4 +1,4 @@
-//* session
+//* session helper individual function
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
@@ -34,7 +34,7 @@ export async function setSessionCookie(token: string): Promise<void> {
 }
 
 // signSession func
-export async function signSession(payload: SessionPayload): Promise<string> {
+export function signSession(payload: SessionPayload): Promise<string> {
   const secret = getJwtSecret();
 
   const token = new SignJWT(payload)
@@ -79,12 +79,12 @@ export async function verifySession(
 }
 
 // clear cookies for logout
-export async function clearSessionCookie() {
+export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
 
-// getSession for serverAction to automate cookiie getting logic
+// get current session
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
