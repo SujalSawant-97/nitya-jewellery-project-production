@@ -2,31 +2,39 @@
 
 //* admins server actions
 
-import { settingsAuditLogsTable, storeSettingsTable } from "@/db/schema";
-import { requireShopAdmin } from "@/lib/auth/guards";
-import { ShopSettingsInputSchema } from "@/lib/validations/auth";
-import { db, withTransaction } from "@/db";
-import { eq } from "drizzle-orm";
+import {
+  settingsAuditLogsTable,
+  staffUserTable,
+  storeSettingsTable,
+} from "@/db/schema";
+import { requireShopAdmin, requireSuperAdmin } from "@/lib/auth/guards";
+import {
+  ResetPasswordInputSchema,
+  ShopSettingsInputSchema,
+} from "@/lib/validations/auth";
+import { withTransaction } from "@/db";
+import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { hashPassword } from "@/lib/auth/password";
 
 // server action for updating store settings page
 
 // action state
-type AdminActionState = {
+type ActionState = {
   success: boolean;
   message: string;
   statusCode: number;
 };
 
 export async function updateStoreSettingsAction(
-  prevState: AdminActionState,
+  prevState: ActionState,
   formData: FormData,
-): Promise<AdminActionState> {
+): Promise<ActionState> {
   // check guard
   const session = await requireShopAdmin();
 
   // input check
-  const formDataObject = await Object.fromEntries(formData);
+  const formDataObject = Object.fromEntries(formData);
   const validatedData = ShopSettingsInputSchema.safeParse(formDataObject);
 
   if (!validatedData.success || validatedData.error) {
@@ -44,7 +52,7 @@ export async function updateStoreSettingsAction(
 
   try {
     // transcations
-    await withTransaction(async (tx) => {
+    const result = await withTransaction(async (tx) => {
       // current settings
       const [current] = await tx
         .select()
@@ -84,7 +92,13 @@ export async function updateStoreSettingsAction(
       }
 
       // nothing change - skip
-      if (auditRowsArray.length === 0) return;
+      if (auditRowsArray.length === 0) {
+        return {
+          success: false,
+          message: "No edits",
+          statusCode: 400,
+        };
+      }
 
       // update settings table
       await tx
@@ -94,20 +108,119 @@ export async function updateStoreSettingsAction(
 
       // log
       await tx.insert(settingsAuditLogsTable).values(auditRowsArray);
+
+      return {
+        success: true,
+        message: "Store settings updated",
+        statusCode: 200,
+      };
     });
 
-    revalidatePath("/admin", "layout");
-    revalidatePath("/home");
+    if (result.success) {
+      revalidatePath("/admin", "layout");
+      revalidatePath("/home");
+    }
 
-    return {
-      success: true,
-      message: "Store settings updated",
-      statusCode: 200,
-    };
+    return result;
   } catch (error) {
+    console.error(error);
     return {
       success: false,
       message: "Failed to update settings",
+      statusCode: 500,
+    };
+  }
+}
+
+// reset shop admin password action
+
+export async function resetShopAdminPasswordAction(
+  prevState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSuperAdmin();
+
+  // normal object
+  const formDataObject = Object.fromEntries(formData);
+
+  // zod
+  const validatedData = ResetPasswordInputSchema.safeParse(formDataObject);
+
+  if (validatedData.error || !validatedData.success) {
+    return {
+      success: false,
+      message: "Invalid Data",
+      statusCode: 400,
+    };
+  }
+
+  // same password check
+  if (validatedData.data.newPassword !== validatedData.data.confirmPassword) {
+    return {
+      success: false,
+      message: "Password and confirm password wont match",
+      statusCode: 400,
+    };
+  }
+  const newHashedPassword = await hashPassword(validatedData.data.newPassword);
+
+  try {
+    const result = await withTransaction(async (tx) => {
+      // fetch
+      const [existedUser] = await tx
+        .select()
+        .from(staffUserTable)
+        .where(
+          and(
+            eq(staffUserTable.id, validatedData.data.staffUserId),
+            eq(staffUserTable.role, "SHOP_ADMIN"),
+          ),
+        );
+
+      if (!existedUser || existedUser.role !== "SHOP_ADMIN") {
+        return {
+          success: false,
+          message: "Staff account wont exists",
+          statusCode: 404,
+        };
+      }
+
+      // update
+      await tx
+        .update(staffUserTable)
+        .set({ hashedPassword: newHashedPassword })
+        .where(
+          and(
+            eq(staffUserTable.id, validatedData.data.staffUserId),
+            eq(staffUserTable.role, "SHOP_ADMIN"),
+          ),
+        );
+
+      // log
+      await tx.insert(settingsAuditLogsTable).values({
+        staffUser: Number(session.sub),
+        settingFieldName: "hashed_password",
+        oldValue: "",
+        newValue: `Set for ${existedUser.email}`,
+      });
+
+      return {
+        success: true,
+        message: "Successfully reset shop admin password",
+        statusCode: 200,
+      };
+    });
+
+    if (result.success) {
+      revalidatePath("/superadmin");
+    }
+
+    return result;
+  } catch (error) {
+    console.error(error);
+    return {
+      success: false,
+      message: "Failed to reset shop admin password",
       statusCode: 500,
     };
   }
