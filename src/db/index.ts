@@ -11,6 +11,7 @@ const sql = neon(process.env.DATABASE_URL!);
 export const db = drizzleHttp({ client: sql, schema });
 
 // 2. Short-lived WebSocket Pool for interactive transactions (SELECT ... FOR UPDATE)
+// AI helped
 type TxClient = Parameters<
   Parameters<NeonDatabase<typeof schema>["transaction"]>[0]
 >[0];
