@@ -2,15 +2,6 @@
 import * as z from "zod";
 
 export const LoginInputSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .pipe(
-      z.union([
-        z.email(),
-        z.string().regex(/^\d{10}$/, "Enter a valid email or 10-digit phone"),
-      ]),
-    ),
   email: z.email(),
   password: z.string().min(8),
 });
