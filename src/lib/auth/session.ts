@@ -79,6 +79,7 @@ export async function verifySession(
 }
 
 // clear cookies for logout
+// these we keep seperate ( moduler) we have to use in login, logout actions too
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);

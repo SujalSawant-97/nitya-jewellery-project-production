@@ -49,6 +49,7 @@ async function deriveHash(
   return new Uint8Array(derivedBits);
 }
 
+// make normal passowrd to hash and store
 export async function hashPassword(plain: string): Promise<string> {
   // 1. Fresh random 16-byte salt per password
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
@@ -61,8 +62,8 @@ export async function hashPassword(plain: string): Promise<string> {
 }
 
 export async function verifyPassword(
-  plain: string,
-  stored: string,
+  plain: string, // plan password
+  stored: string, // stored password
 ): Promise<boolean> {
   const parts = stored.split(":");
   if (parts.length !== 2) return false;
