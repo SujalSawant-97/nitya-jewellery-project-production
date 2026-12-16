@@ -17,19 +17,19 @@ export const ShopSettingsInputSchema = z.object({
     .length(10)
     .regex(/^\d{10}$/),
   shopTiming: z.string().trim(),
-  shopLat: z.number().min(-90).max(90),
-  shopLng: z.number().min(-180).max(180),
-  maxRentalRadiusKm: z.number().min(1).max(25),
+  shopLat: z.coerce.number().min(-90).max(90),
+  shopLng: z.coerce.number().min(-180).max(180),
+  maxRentalRadiusKm: z.coerce.number().min(1).max(25).transform(String),
   shopPincode: z
     .string()
     .length(6)
     .regex(/^\d{6}&/),
-  puneShippingFee: z.number().nonnegative(),
-  outsidePuneShippingFee: z.number().nonnegative(),
+  puneShippingFee: z.coerce.number().nonnegative(),
+  outsidePuneShippingFee: z.coerce.number().nonnegative(),
   shopUpiId: z.string().trim(),
   upiPayeeName: z.string().trim(),
   fallbackStaticUpiQrR2Key: z.string().trim().nullable().optional(),
-  ordersPaused: z.boolean(),
+  ordersPaused: z.coerce.boolean(),
 });
 
 // (point)each time we submit form with prefilled data - so no need partial update for this form
