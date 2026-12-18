@@ -93,11 +93,8 @@ export async function loginAction(
   await setSessionCookie(token);
 
   // redirect
-  if (user.role === "SUPERADMIN") {
-    redirect("/superadmin"); // no return needed
-  } else {
-    redirect("/admin/settings");
-  }
+
+  redirect("/admin/settings");
 }
 
 export async function logoutAction() {
