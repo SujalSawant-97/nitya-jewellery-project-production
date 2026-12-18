@@ -21,17 +21,23 @@ const ShopSettingsPage = async () => {
   const session = await requireShopAdminPage();
 
   return (
-    <div>
-      <h1>Shop Setting Page</h1>
-      <p>For admins only</p>
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Shop Setting Page
+        </h1>
+        <p className="text-sm text-muted-foreground">For admins only</p>
+      </div>
       <StoreSettingsForm data={data} />
       {session.role === "SUPERADMIN" && (
-        <Link
-          href="/tsuperadmin"
-          className={buttonVariants({ variant: "outline" })}
-        >
-          Go to Superadmin
-        </Link>
+        <div>
+          <Link
+            href="/superadmin"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Go to Superadmin
+          </Link>
+        </div>
       )}
     </div>
   );

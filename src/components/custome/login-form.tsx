@@ -28,7 +28,10 @@ const LoginForm = () => {
     initialState,
   );
   return (
-    <form action={formAction}>
+    <form
+      action={formAction}
+      className="w-full max-w-md rounded-lg border bg-background p-6 shadow-sm"
+    >
       <FieldSet>
         <FieldLegend>Admin Login</FieldLegend>
         <FieldDescription>

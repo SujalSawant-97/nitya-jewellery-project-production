@@ -33,9 +33,9 @@ const StoreSettingsForm = ({ data }: Props) => {
   );
 
   return (
-    <div>
+    <div className="rounded-lg border bg-background p-6 shadow-sm">
       <form action={formAction}>
-        <FieldSet>
+        <FieldSet className="space-y-6">
           <FieldLegend>Shop Setting Page</FieldLegend>
           <FieldDescription>
             This page is for controlling shop information
@@ -53,7 +53,7 @@ const StoreSettingsForm = ({ data }: Props) => {
             </p>
           )}
 
-          <FieldGroup>
+          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="shopName">Shop Name</FieldLabel>
               <Input
@@ -90,7 +90,7 @@ const StoreSettingsForm = ({ data }: Props) => {
             </Field>
           </FieldGroup>
 
-          <FieldGroup>
+          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="shopTiming">Shop Timing</FieldLabel>
               <Input
@@ -149,7 +149,7 @@ const StoreSettingsForm = ({ data }: Props) => {
             </Field>
           </FieldGroup>
 
-          <FieldGroup>
+          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="puneShippingFee">
                 Pune Shipping Fee (₹)

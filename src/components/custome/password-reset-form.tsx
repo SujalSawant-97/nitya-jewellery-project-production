@@ -26,32 +26,37 @@ const PasswordResetForm = ({ data }: Props) => {
   );
 
   return (
-    <div>
-      <section>
-        <h1>Shop admins</h1>
+    <div className="space-y-6">
+      <section className="space-y-3 rounded-lg border bg-background p-6 shadow-sm">
+        <h1 className="text-xl font-semibold tracking-tight">Shop admins</h1>
 
         {data.length === 0 ? (
-          <p>No Shop owner set yet</p>
+          <p className="text-sm text-muted-foreground">No Shop owner set yet</p>
         ) : (
-          <ul>
+          <ul className="divide-y text-sm">
             {data.map((staff) => (
-              <li key={staff.id}>
-                {" "}
-                #{staff.id} — {staff.email}{" "}
+              <li key={staff.id} className="py-2">
+                #{staff.id} — {staff.email}
               </li>
             ))}
           </ul>
         )}
       </section>
-      <section>
-        <h1>Reset Password</h1>
+      <section className="space-y-4 rounded-lg border bg-background p-6 shadow-sm">
+        <h1 className="text-xl font-semibold tracking-tight">
+          Reset Password
+        </h1>
         {state.message && (
-          <p className={state.success ? "text-green-600" : "text-red-600"}>
+          <p
+            className={`text-sm font-medium ${
+              state.success ? "text-green-600" : "text-red-600"
+            }`}
+          >
             {state.message}
           </p>
         )}
-        <form action={formAction}>
-          <FieldSet>
+        <form action={formAction} className="max-w-md">
+          <FieldSet className="space-y-4">
             <Field>
               <FieldLabel htmlFor="staffUserId">Staff User Id</FieldLabel>
               <Input

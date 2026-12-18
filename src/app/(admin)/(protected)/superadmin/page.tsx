@@ -26,23 +26,25 @@ const SuperadminPage = async () => {
   }
 
   return (
-    <div>
-      <section>
-        <h2>Audit Logs</h2>
+    <div className="space-y-6">
+      <section className="space-y-4 rounded-lg border bg-background p-6 shadow-sm">
+        <h2 className="text-xl font-semibold tracking-tight">Audit Logs</h2>
         {auditLogsArray.length === 0 ? (
-          <p>No audit logs yet.</p>
+          <p className="text-sm text-muted-foreground">No audit logs yet.</p>
         ) : (
-          <ul>
+          <ul className="divide-y text-sm">
             {auditLogsArray.map((log) => (
-              <li key={log.id}>
-                {log.settingFieldName}: {log.oldValue || "—"} →{" "}
-                {log.newValue || "—"} (Staff #{log.staffUser})
+              <li key={log.id} className="py-2">
+                <span className="font-medium">{log.settingFieldName}</span>:{" "}
+                {log.oldValue || "—"} → {log.newValue || "—"}{" "}
+                <span className="text-muted-foreground">
+                  (Staff #{log.staffUser})
+                </span>
               </li>
             ))}
           </ul>
         )}
       </section>
-      <br />
       <PasswordResetForm data={shopAdminsArray} />
     </div>
   );
