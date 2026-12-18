@@ -19,7 +19,7 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/superadmin") &&
     session.role !== "SUPERADMIN" // we already checking them in verifySession strictly
   ) {
-    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+    return NextResponse.redirect(new URL("/admin/settings", request.url));
   }
 
   // finally pass checks - can go

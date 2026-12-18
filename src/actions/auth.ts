@@ -96,7 +96,7 @@ export async function loginAction(
   if (user.role === "SUPERADMIN") {
     redirect("/superadmin"); // no return needed
   } else {
-    redirect("/admin");
+    redirect("/admin/settings");
   }
 }
 
