@@ -16,10 +16,10 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Customer Mobile PWA**       | Next.js App Router + Tailwind + shadcn/ui             | Server-rendered catalog for fast 4G loading, homepage video reel showcase, cart drawer, Browser GPS 5 km check, guest checkout, Dynamic UPI QR display, and `/track/[token]` timeline.                     |
 | **Staff Admin PWA**           | Next.js App Router (`/admin` & `/superadmin`)         | Installable Android home-screen app for managing catalog, verifying 12-digit UTRs, pricing bridal rental quotes, copying Porter dispatch blocks, settling deposit deductions, and updating store settings. |
-| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, and presigned R2 URL generation within a 10 ms CPU budget per request.           |
+| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, and presigned S3-compatible URL generation within a 10 ms CPU budget per request. |
 | **Primary Relational Store**  | Neon PostgreSQL + Drizzle ORM                         | Stores normalized business records (`staff_users`, `products`, `customers`, `orders`, `rental_bookings`, `reviews`, `store_settings`) with ACID transactions and row-level locking (`FOR UPDATE`).         |
-| **Public Media Bucket**       | Cloudflare R2 (`media.nityajewellery.in`)             | Serves compressed product WebP photos (5–6 per item) and 5–10 homepage vertical MP4 reels via Cloudflare's edge CDN at ₹0 egress cost.                                                                     |
-| **Private Proof Bucket**      | Cloudflare R2 (Private Bucket)                        | Stores customer-uploaded UPI payment screenshots. Blocked from public internet access; readable only by authenticated admins via short-lived signed GET URLs.                                              |
+| **Public Media Bucket**       | Backblaze B2 (S3-compatible object storage)           | Serves compressed product WebP photos (5–6 per item) and 5–10 homepage vertical MP4 reels via `S3_PUBLIC_BASE_URL` (e.g., `media.nityajewellery.in`).                                                     |
+| **Private Proof Bucket**      | Backblaze B2 (Private S3-compatible Bucket)           | Stores customer-uploaded UPI payment screenshots. Blocked from public internet access; readable only by authenticated admins via short-lived signed GET URLs.                                              |
 | **Zero-Cost External Flows**  | WhatsApp (`wa.me`) + Consumer Porter App              | Pre-filled click-to-chat URLs for customer screenshot sharing and admin status updates; clipboard dispatch formatter for manual Porter booking.                                                            |
 | **Observability**             | Better Stack + Sentry Free                            | Better Stack pings `GET /api/health` every 3 minutes to verify site + Neon DB uptime; Sentry captures runtime frontend and Worker exceptions.                                                              |
 
@@ -27,7 +27,7 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 
 1. **Direct Media Upload Flow (Bypassing Serverless Payload Limits):**
 
-- Admin selects photos (compressed in-browser to WebP) or a short hero MP4 reel → Next.js Server Action validates file MIME type and size, then requests a short-lived **Presigned PUT URL** from Cloudflare R2 → Browser uploads binary bytes **directly to R2** (never passing through Cloudflare Workers) → Browser sends the resulting R2 object key to a Server Action to save in Neon PostgreSQL.
+- Admin selects photos (compressed in-browser to WebP) or a short hero MP4 reel → Next.js Server Action validates file MIME type and size, then requests a short-lived **Presigned PUT URL** from Backblaze B2 (S3-compatible object storage) → Browser uploads binary bytes **directly to object storage** (never passing through Cloudflare Workers) → Browser sends the resulting object key to a Server Action to save in Neon PostgreSQL.
 
 2. **Prepaid Sale Checkout Flow:**
 
@@ -38,7 +38,7 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 - Shopper passes 5 km Dehugaon check → submits date range + contact info (`QUOTE_REQUESTED`, ₹0 due) → Owner negotiates via phone/WhatsApp and enters `rental_fee` + `security_deposit` (`QUOTE_CONFIRMED`) → Shopper opens `/track/[token]`, scans Dynamic UPI QR for `(rental_fee + security_deposit)`, and submits 12-digit UTR.
 
 > **Your HLD Diagram Task (`docs/diagrams/01-hld-architecture.png` & `.svg`):**
-> Draw the components in Section 1.1 and connect them with labeled arrows showing: _(a)_ HTTPS page/action requests, _(b)_ SQL over serverless driver to Neon, _(c)_ Presigned PUT/GET URLs vs. direct browser upload to R2 Public/Private buckets, _(d)_ `wa.me` / Porter handoff, and _(e)_ Better Stack / Sentry monitoring. Export at **3x PNG (white background)** + **SVG**.
+> Draw the components in Section 1.1 and connect them with labeled arrows showing: _(a)_ HTTPS page/action requests, _(b)_ SQL over serverless driver to Neon, _(c)_ Presigned PUT/GET URLs vs. direct browser upload to Public/Private object storage buckets, _(d)_ `wa.me` / Porter handoff, and _(e)_ Better Stack / Sentry monitoring. Export at **3x PNG (white background)** + **SVG**.
 
 ---
 
@@ -113,8 +113,8 @@ Every `RENTAL` order uses a two-stage flow (Quote Negotiation → Prepaid Deposi
 | **Customer PII Exposure**           | Public product pages and reviews never return phone numbers, full addresses, or full surnames—format reviewer names strictly as `First Name + Last Initial` (e.g., `Priya K.`).                                                            |
 | **Client-Side Price Tampering**     | Checkout Server Actions accept only `{ productId, quantity }` from the client and fetch authoritative prices and shipping fees directly from Neon PostgreSQL inside the transaction.                                                       |
 | **Duplicate / Fake UTR Replay**     | Enforce a database `UNIQUE` constraint on `upi_utr` (ignoring nulls) so one bank transaction reference cannot be submitted across multiple orders. Validate 12-digit numeric format via Zod.                                               |
-| **Unrestricted R2 File Uploads**    | Generate short-lived (5-minute) presigned PUT URLs only after verifying role/order ownership, locking exact `Content-Type` (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and max byte size (2 MB images, 25 MB hero reels).       |
-| **Private Payment Screenshots**     | Store UPI screenshots in a **private R2 bucket** with no public domain. Generate 5-minute presigned GET URLs on demand only inside `requireShopAdmin()` actions.                                                                           |
+| **Unrestricted File Uploads**       | Generate short-lived (5-minute) presigned PUT URLs only after verifying role/order ownership, locking exact `Content-Type` (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and max byte size (2 MB images, 25 MB hero reels).       |
+| **Private Payment Screenshots**     | Store UPI screenshots in a **private object storage bucket** with no public domain. Generate 5-minute presigned GET URLs on demand only inside `requireShopAdmin()` actions.                                                               |
 | **Silent Payment Config Tampering** | Log every update to `store_settings` (especially `upi_id`, `upi_payee_name`, and shipping rates) into `settings_audit_logs` with `staff_user_id`, `old_value`, `new_value`, and timestamp.                                                 |
 | **Brute Force & Form Spam**         | Enable Cloudflare WAF rate-limiting rules on `/login`, order creation, and order lookup routes, backed by strict server-side Zod schemas on every mutation.                                                                                |
 
@@ -132,7 +132,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 2. **`store_settings`** _(Single configuration row)_
 
-- **Attributes:** Singleton key (`id = 1`), shop name, inquiry phone, WhatsApp phone, shop timings text, Dehugaon latitude & longitude, max rental radius in km (default `5`), Pune PIN prefixes list, Pune shipping fee (paise), outside-Pune shipping fee (paise), active `upi_id`, `upi_payee_name`, fallback static UPI QR R2 key, `orders_paused` flag, updated timestamp.
+- **Attributes:** Singleton key (`id = 1`), shop name, inquiry phone, WhatsApp phone, shop timings text, Dehugaon latitude & longitude, max rental radius in km (default `5`), Pune PIN prefixes list, Pune shipping fee (paise), outside-Pune shipping fee (paise), active `upi_id`, `upi_payee_name`, `fallback_static_upi_qr_key`, `orders_paused` flag, updated timestamp.
 
 3. **`settings_audit_logs`** _(1:N from `staff_users`)_
 
@@ -148,11 +148,11 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 6. **`product_images`** _(N:1 to `products` — max 5–6 per product)_
 
-- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), R2 public object key, alt text, sort order, created timestamp.
+- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), `public_object_key`, alt text, sort order, created timestamp.
 
 7. **`hero_reels`** _(Homepage & Trending vertical videos — 5–10 total)_
 
-- **Attributes:** Primary key ID, optional foreign key to `products` (nullable, to link a reel to a featured bridal set), title/caption, R2 public video object key, R2 thumbnail object key, sort order, active flag, created timestamp.
+- **Attributes:** Primary key ID, optional foreign key to `products` (nullable, to link a reel to a featured bridal set), title/caption, `public_video_object_key`, `thumbnail_object_key`, sort order, active flag, created timestamp.
 
 8. **`customers`** _(Phone-keyed shopper records)_
 
@@ -160,7 +160,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 9. **`orders`** _(N:1 to `customers`)_
 
-- **Attributes:** Primary key ID, **unique** human-readable `order_number` (e.g., `NJ-2026-1001`), **unique** unguessable `tracking_token`, foreign key to `customers`, order type (`SALE` | `RENTAL`), status (covering Sale & Rental state machines), customer name/phone/address/PIN snapshot, subtotal (paise), shipping fee (paise), total payable (paise), **unique** nullable 12-digit `upi_utr`, private R2 screenshot key, payment verified timestamp, Porter/courier tracking URL, admin notes, timestamps.
+- **Attributes:** Primary key ID, **unique** human-readable `order_number` (e.g., `NJ-2026-1001`), **unique** unguessable `tracking_token`, foreign key to `customers`, order type (`SALE` | `RENTAL`), status (covering Sale & Rental state machines), customer name/phone/address/PIN snapshot, subtotal (paise), shipping fee (paise), total payable (paise), **unique** nullable 12-digit `upi_utr`, `private_screenshot_key`, payment verified timestamp, Porter/courier tracking URL, admin notes, timestamps.
 
 10. **`order_items`** _(N:1 to `orders`, N:1 to `products`)_
 
@@ -172,7 +172,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 12. **`reviews`** _(Verified purchase/rental reviews & Instagram features)_
 
-- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), **unique** nullable foreign key to `order_items` (enforces max 1 review per purchased/rented item), source type (`VERIFIED_PURCHASE` | `VERIFIED_RENTAL` | `INSTAGRAM_FEATURE`), masked reviewer display name (e.g., `Priya K.`), star rating (`1` to `5`), optional comment text, optional R2 review photo key, optional admin reply, `is_visible` boolean (default `true`), created timestamp.
+- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), **unique** nullable foreign key to `order_items` (enforces max 1 review per purchased/rented item), source type (`VERIFIED_PURCHASE` | `VERIFIED_RENTAL` | `INSTAGRAM_FEATURE`), masked reviewer display name (e.g., `Priya K.`), star rating (`1` to `5`), optional comment text, optional `review_photo_key`, optional admin reply, `is_visible` boolean (default `true`), created timestamp.
 
 13. **`admin_notifications`** _(In-app notification bell feed)_
 

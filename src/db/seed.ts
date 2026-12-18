@@ -34,7 +34,7 @@ await db
     outsidePuneShippingFee: 150,
     shopUpiId: "nityajewellery@upi",
     upiPayeeName: "Nitya Jewellery",
-    fallbackStaticUpiQrR2Key: null,
+    fallbackStaticUpiQrKey: null,
     ordersPaused: false,
   })
   .onConflictDoNothing();
@@ -193,13 +193,13 @@ await db
   .values([
     {
       productId: 1,
-      r2PublicObjectKey: "seed/royal-kemp-bridal-set-1.webp",
+      publicObjectKey: "seed/royal-kemp-bridal-set-1.webp",
       altText: "Royal Kemp Bridal Set front view",
       sortOrder: 1,
     },
     {
       productId: 2,
-      r2PublicObjectKey: "traditional-kolhapuri-saaj",
+      publicObjectKey: "traditional-kolhapuri-saaj",
       altText: "Traditional Kolhapuri Saaj closeup",
       sortOrder: 1,
     },
@@ -211,8 +211,8 @@ await db
   .values({
     productId: 1,
     caption: "Bridal Season Collection — Rent or Buy in Dehugaon",
-    r2PublicVideoObjectKey: null,
-    r2ThumbnailObjectKey: "seed/hero-bridal-thumb.webp",
+    publicVideoObjectKey: null,
+    thumbnailObjectKey: "seed/hero-bridal-thumb.webp",
     sortOrder: 1,
     activeFlag: true,
     mediaType: "IMAGE",
@@ -322,7 +322,7 @@ await db
     reviewerDisplayName: "Priya S.",
     starRating: 5,
     reviewCommentText: "Beautiful pearl finish and quick delivery in Dehugaon!",
-    reviewPhotoR2Key: null,
+    reviewPhotoKey: null,
     adminReply: "Thank you so much, Priya!",
     isVisible: true,
   })

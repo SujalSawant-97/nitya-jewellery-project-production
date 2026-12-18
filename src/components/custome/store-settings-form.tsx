@@ -201,14 +201,14 @@ const StoreSettingsForm = ({ data }: Props) => {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="fallbackStaticUpiQrR2Key">
-                QR Code Image Key (R2 Key)
+              <FieldLabel htmlFor="fallbackStaticUpiQrKey">
+                QR Code Image Key (Storage Key)
               </FieldLabel>
               <Input
                 type="text"
-                id="fallbackStaticUpiQrR2Key"
-                name="fallbackStaticUpiQrR2Key"
-                defaultValue={data.fallbackStaticUpiQrR2Key ?? ""}
+                id="fallbackStaticUpiQrKey"
+                name="fallbackStaticUpiQrKey"
+                defaultValue={data.fallbackStaticUpiQrKey ?? ""}
               />
             </Field>
           </FieldGroup>

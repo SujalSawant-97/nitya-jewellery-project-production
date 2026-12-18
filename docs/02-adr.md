@@ -12,7 +12,7 @@
 | ----------- | ----------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ | ------------ |
 | **ADR-001** | Hosting & Architecture        | Next.js Modular Monolith on Cloudflare Pages/Workers Free                        | Vercel Hobby Free, Microservices                 | ₹0           |
 | **ADR-002** | Primary Database & ORM        | Neon PostgreSQL Free + Drizzle ORM + Hand-Written SQL Migrations                 | Supabase Free, Cloudflare D1                     | ₹0           |
-| **ADR-003** | Media Storage & Delivery      | Cloudflare R2 Free (Presigned PUTs + Hero-Only Reels)                            | Supabase Storage, ImageKit Free                  | ₹0           |
+| **ADR-003** | Media Storage & Delivery      | Backblaze B2 Free (S3-compatible, Presigned PUTs + Hero-Only Reels)              | Supabase Storage, ImageKit Free, Cloudflare R2   | ₹0           |
 | **ADR-004** | Payments                      | Dynamic UPI QR Image + 12-Digit UTR Manual Verification                          | Razorpay / Cashfree PG, Clickable `upi://` Links | ₹0           |
 | **ADR-005** | Customer Identity & Comms     | Phone-Keyed Guest Checkout + `/track/[token]` + WhatsApp `wa.me`                 | SMS OTP (TRAI DLT), Mandatory Signup             | ₹0           |
 | **ADR-006** | Staff Auth & Authorization    | Custom `jose` HttpOnly Cookies + Web Crypto PBKDF2 (`SHOP_ADMIN` / `SUPERADMIN`) | Better-Auth, Clerk / Auth0                       | ₹0           |
@@ -54,23 +54,24 @@
 
 ---
 
-## ADR-003: Cloudflare R2 Alone (Presigned URLs + Hero-Only Reels) over Supabase Storage & ImageKit
+## ADR-003: Backblaze B2 (S3-Compatible Presigned URLs + Hero-Only Reels) over Supabase Storage, ImageKit & Cloudflare R2
 
 - **Status:** Accepted
-- **Context:** Jewelry buyers rely on visual inspection. Originally, hosting 15–30s videos on every product page threatened to generate ~48 GB/month of egress bandwidth, while serverless platforms cap request bodies at 4.5 MB (blocking server-proxied video uploads).
+- **Context:** Jewelry buyers rely on visual inspection. Originally, hosting 15–30s videos on every product page threatened to generate ~48 GB/month of egress bandwidth, while serverless platforms cap request bodies at 4.5 MB (blocking server-proxied video uploads). We also moved from Cloudflare R2 to Backblaze B2 before Slice 3 to stay on a no-credit-card free tier while keeping S3-compatible presigned PUT/GET URLs.
 - **Options Considered:**
 
 1. **Supabase Storage:** 5 GB monthly egress cap would be exhausted in ~3 days of reel views.
 2. **ImageKit Free:** 20 GB monthly bandwidth cap would be exceeded during active weeks, stopping media delivery until the next billing cycle.
-3. **Cloudflare R2 Free:** Provides **10 GB storage** and **unlimited ₹0 egress bandwidth forever**, with an S3-compatible presigned URL API.
+3. **Cloudflare R2 Free:** Offers 10 GB storage and ₹0 egress, _but_ requires a payment card on file to activate.
+4. **Backblaze B2 Free (S3-compatible):** Provides **10 GB storage** and S3-compatible presigned PUT/GET APIs with no credit card required on the free tier, allowing provider-agnostic `S3_*` env vars.
 
 - **Decision:**
 
-1. **Product Scope Adjustment:** Restrict vertical video reels strictly to the **Homepage Hero & Trending section (5–10 videos total)** and use **5–6 compressed WebP photos** per product detail page. Total catalog storage stays under **250 MB** (2.5% of R2's 10 GB free limit).
-2. **Direct Presigned Uploads:** Compress images in the browser (`browser-image-compression`) and upload files directly from the browser to R2 via short-lived **presigned PUT URLs**, bypassing serverless payload limits.
-3. **Bucket Isolation:** Serve catalog photos/reels via a public R2 custom subdomain (`media.nityajewellery.in`) and store customer UPI payment screenshots in a **private R2 bucket** accessed only via short-lived signed read URLs in `/admin`.
+1. **Product Scope Adjustment:** Restrict vertical video reels strictly to the **Homepage Hero & Trending section (5–10 videos total)** and use **5–6 compressed WebP photos** per product detail page. Total catalog storage stays under **250 MB** (2.5% of the 10 GB free limit).
+2. **Direct Presigned Uploads:** Compress images in the browser (`browser-image-compression`) and upload files directly from the browser to Backblaze B2 (S3-compatible object storage) via short-lived **presigned PUT URLs**, bypassing serverless payload limits.
+3. **Bucket Isolation:** Serve catalog photos/reels via a public object storage bucket (`S3_PUBLIC_BASE_URL` / custom subdomain `media.nityajewellery.in`) and store customer UPI payment screenshots in a **private bucket** accessed only via short-lived signed read URLs in `/admin`.
 
-- **Trade-offs & Consequences:** No on-the-fly URL image resizing (handled at upload time via client compression), in exchange for ₹0 bandwidth bills even if a bridal reel goes viral on WhatsApp.
+- **Trade-offs & Consequences:** No on-the-fly URL image resizing (handled at upload time via client compression), in exchange for ₹0/month storage with zero credit-card requirement and provider-agnostic `S3_*` wiring so swapping back to R2 or another S3-compatible host only requires env var changes.
 
 ---
 

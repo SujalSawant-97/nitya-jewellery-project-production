@@ -77,7 +77,7 @@ Nitya Jewellery is a local imitation and bridal jewelry shop in Dehugaon, Pune. 
 
 ### M5. Admin Catalog, Inventory & Porter Dispatch
 
-- **FR-5.1:** `SHOP_ADMIN` creates/edits products, compresses 5–6 images in the browser, and uploads directly to Cloudflare R2.
+- **FR-5.1:** `SHOP_ADMIN` creates/edits products, compresses 5–6 images in the browser, and uploads directly to Backblaze B2 (S3-compatible object storage).
 - **FR-5.2:** `SHOP_ADMIN` verifies submitted UTRs/screenshots in 1 click (`Mark Payment Verified`), or rejects invalid/unreceived payments (`Reject Payment` — restoring stock if cancelled).
 - **FR-5.3:** For Pune deliveries, `/admin` provides a **1-Click "Copy Porter Dispatch"** button that formats Pickup Address, Customer Name, Phone, Drop Address, Google Maps pin link, and Order ID for pasting into the consumer Porter app, plus an input to save the Porter tracking link.
 
@@ -92,9 +92,9 @@ Nitya Jewellery is a local imitation and bridal jewelry shop in Dehugaon, Pune. 
 ## 5. Non-Functional Requirements (NFRs)
 
 - **Performance:** Fast initial page loads on budget Android devices over 4G; product photos compressed to WebP (< 200 KB each); zero client-side video transcoding; zero heavy animation libraries.
-- **Reliability & Cost:** Must operate inside Cloudflare Pages/Workers Free, Cloudflare R2 Free (10 GB / ₹0 egress), and Neon PostgreSQL Free (1 GB / 100 CU-hours) with zero surprise bills.
+- **Reliability & Cost:** Must operate inside Cloudflare Pages/Workers Free, Backblaze B2 Free (S3-compatible object storage, 10 GB), and Neon PostgreSQL Free (1 GB / 100 CU-hours) with zero surprise bills.
 - **Data Integrity:** Stock deductions and order creation must run inside ACID database transactions with row-level locking (`FOR UPDATE`) so concurrent buyers cannot oversell a single-piece item.
-- **Security:** Admin routes protected by `HttpOnly`, `Secure`, `SameSite=Lax` signed JWT session cookies (`jose`) and Web Crypto PBKDF2 password hashing. Customer UPI screenshots stored in a private R2 bucket accessible only via short-lived signed URLs.
+- **Security:** Admin routes protected by `HttpOnly`, `Secure`, `SameSite=Lax` signed JWT session cookies (`jose`) and Web Crypto PBKDF2 password hashing. Customer UPI screenshots stored in a private object storage bucket accessible only via short-lived signed URLs.
 
 ---
 

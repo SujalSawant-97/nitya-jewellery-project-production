@@ -2,7 +2,7 @@
 
 - **Project:** Nitya Jewellery — E-Commerce & Bridal Rental PWA
 - **Architecture Theme:** _"₹0-Until-Growth Architecture"_
-- **Purpose:** Defines the automated test matrix (Vitest + Playwright), boundary edge cases, recruiter demo sandbox isolation (`DEMO_ADMIN`), production deployment runbook (Cloudflare + Neon + R2), monitoring setup (Better Stack + Sentry), and 3-day Client UAT handover plan.
+- **Purpose:** Defines the automated test matrix (Vitest + Playwright), boundary edge cases, recruiter demo sandbox isolation (`DEMO_ADMIN`), production deployment runbook (Cloudflare + Neon + Backblaze B2), monitoring setup (Better Stack + Sentry), and 3-day Client UAT handover plan.
 
 ---
 
@@ -84,7 +84,7 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Git Branch & Codebase** | `main` branch (exact same Next.js codebase)            | `main` branch (zero duplicate `/demo` routes)                                                                                                                |
 | **Database**              | Neon Project 1 (`nitya-prod`)                          | Neon Project 2 (`nitya-demo`, separate free project)                                                                                                         |
-| **Media Buckets**         | R2 `nitya-media-prod` + `nitya-proofs-prod`            | R2 `nitya-media-demo` + `nitya-proofs-demo`                                                                                                                  |
+| **Media Buckets**         | S3/B2 `nitya-media-prod` + `nitya-proofs-prod`         | S3/B2 `nitya-media-demo` + `nitya-proofs-demo`                                                                                                               |
 | **Environment Flag**      | `NEXT_PUBLIC_DEMO_MODE=false`                          | `NEXT_PUBLIC_DEMO_MODE=true`                                                                                                                                 |
 | **Admin Access**          | Email/Phone + Password only (`/login`)                 | Top sandbox banner with **1-Click Demo Admin Login** (`DEMO_ADMIN` role)                                                                                     |
 | **Mutation Rules**        | Full read/write access for `SHOP_ADMIN` & `SUPERADMIN` | `DEMO_ADMIN` can test order state transitions, Porter copy, and deposit math; blocked from editing `upi_id`, staff passwords, or deleting seed catalog items |
@@ -101,12 +101,12 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 
 1. **Domain & DNS:** Register `.in` domain (under shop owner's name/shop address for NIXI WHOIS compliance), point nameservers to Cloudflare Free DNS, and verify HTTPS/SSL certificate activation.
 2. **Neon PostgreSQL:** Create `nitya-prod` database, run Drizzle migrations, create initial `SUPERADMIN` and `SHOP_ADMIN` accounts, and populate `store_settings` with Dehugaon GPS coordinates, Pune PIN prefixes (`411`, `412`), and the owner's verified UPI ID.
-3. **Cloudflare R2:**
+3. **Backblaze B2 (S3-compatible object storage):**
 
 - Create public bucket (`nitya-media-prod`), attach custom subdomain `media.nityajewellery.in`, and configure CORS to allow `PUT` requests strictly from `[https://nityajewellery.in](https://nityajewellery.in)`.
 - Create private bucket (`nitya-proofs-prod`) with public access disabled.
 
-4. **Cloudflare Pages / Workers:** Deploy via `@opennextjs/cloudflare` with all required secrets (`DATABASE_URL`, `SESSION_SECRET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `SENTRY_DSN`, `NEXT_PUBLIC_DEMO_MODE=false`).
+4. **Cloudflare Pages / Workers:** Deploy via `@opennextjs/cloudflare` with all required secrets (`DATABASE_URL`, `SESSION_SECRET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BUCKET_NAME`, `S3_PUBLIC_BASE_URL`, `S3_PRIVATE_BUCKET_NAME`, `SENTRY_DSN`, `NEXT_PUBLIC_DEMO_MODE=false`).
 
 ### 5.2 Health Endpoint, Uptime & Error Monitoring
 
@@ -124,7 +124,7 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 
 Before announcing the website on `@nitya_jwllery15`, run a structured **3-day User Acceptance Testing (UAT)** directly on the shop owner's Android smartphone:
 
-- **Day 1 — Catalog & PWA Setup:** Install `/admin` to the owner's Android home screen; test creating 3 real products with camera photos (verifying in-browser WebP compression and R2 upload) and uploading 2 homepage bridal reels.
+- **Day 1 — Catalog & PWA Setup:** Install `/admin` to the owner's Android home screen; test creating 3 real products with camera photos (verifying in-browser WebP compression and direct object storage upload) and uploading 2 homepage bridal reels.
 - **Day 2 — Live ₹1 End-to-End Order & Rental Test:** Place a real `₹1` test sale order from a separate phone, scan the Dynamic UPI QR with GPay/PhonePe, submit the 12-digit UTR, verify the in-app notification bell, test the **1-Click Copy Porter Dispatch** button into the Porter app, and test a 5 km bridal rental quote + deposit settlement.
 - **Day 3 — Handover & Sign-Off:**
 - Deliver a **1-page visual Owner Operations Guide** (covering: adding products, verifying UTRs, pricing rentals, Porter dispatch, and settling deposits).

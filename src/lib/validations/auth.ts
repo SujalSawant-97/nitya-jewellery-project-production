@@ -28,7 +28,7 @@ export const ShopSettingsInputSchema = z.object({
   outsidePuneShippingFee: z.coerce.number().nonnegative(),
   shopUpiId: z.string().trim(),
   upiPayeeName: z.string().trim(),
-  fallbackStaticUpiQrR2Key: z.string().trim().nullable().optional(),
+  fallbackStaticUpiQrKey: z.string().trim().nullable().optional(),
   ordersPaused: z.coerce.boolean(),
 });
 

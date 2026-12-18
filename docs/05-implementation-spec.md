@@ -24,7 +24,7 @@ Use trunk-based feature branching so `main` stays clean and deployable to both `
   - `chore/project-setup`
   - `feat/db-schema-and-seed`
   - `feat/staff-auth`
-  - `feat/catalog-and-r2-media`
+  - `feat/catalog-and-media`
   - `feat/sale-checkout-upi`
   - `feat/rental-5km-booking`
   - `feat/admin-ops-and-reviews`
@@ -83,7 +83,7 @@ nitya-jewellery/
 │   ├── lib/
 │   │   ├── auth/                      # jose JWT sign/verify, Web Crypto PBKDF2, role guards
 │   │   ├── domain/                    # Pure business logic (geo.ts, pricing.ts, rental.ts, state-machines.ts)
-│   │   ├── r2/                        # S3-compatible presigned PUT & GET URL generators (Backblaze B2)
+│   │   ├── storage/                   # S3-compatible presigned PUT & GET URL generators (Backblaze B2)
 │   │   ├── upi/                       # Dynamic UPI URI & QR code generator
 │   │   ├── validations/               # Zod schemas for every form and Server Action
 │   │   ├── porter.ts                  # 1-click Porter dispatch clipboard formatter
@@ -145,7 +145,7 @@ nitya-jewellery/
 | :--- | :--- | :--- |
 | **Slice 1** | `feat/db-schema-and-seed` | `schema.ts` (13 tables), initial migration, `seed.ts` (categories, `store_settings`, `SUPERADMIN`), and `GET /api/health`. |
 | **Slice 2** | `feat/staff-auth` | PBKDF2 hashing, `jose` HttpOnly cookies, `middleware.ts`, `/login` (with `DEMO_ADMIN` gate), and `/superadmin` settings. |
-| **Slice 3** | `feat/catalog-and-r2-media` | S3-compatible presigned PUT URLs, client WebP compression, Admin Product CRUD, Storefront Homepage, Catalog filters, and Product Detail page. |
+| **Slice 3** | `feat/catalog-and-media` | S3-compatible presigned PUT URLs, client WebP compression, Admin Product CRUD, Storefront Homepage, Catalog filters, and Product Detail page. |
 | **Slice 4** | `feat/sale-checkout-upi` | Cart drawer, Pune PIN shipping math, `FOR UPDATE` checkout transaction, Dynamic UPI QR, `/track/[token]`, and 12-digit UTR flow. |
 | **Slice 5** | `feat/rental-5km-booking` | Haversine 5 km check, date-overlap availability query, Rental Quote request, Admin quote pricing, and return deposit settlement. |
 | **Slice 6** | `feat/admin-ops-and-reviews` | Admin notification bell, 1-click Porter dispatch copy, WhatsApp `wa.me` status links, and Verified Purchase/Rental reviews. |
@@ -203,15 +203,15 @@ nitya-jewellery/
 ---
 
 ### Slice 3: Direct S3/B2 Media Pipeline, Admin Catalog CRUD & Storefront
-- **Git Branch:** `feat/catalog-and-r2-media`
+- **Git Branch:** `feat/catalog-and-media`
 - **Goal:** Enable direct browser-to-object-storage presigned `PUT` uploads (with client WebP compression), build Admin Product/Category/Reel management, and launch the public Storefront.
 
 #### Files & Function Contracts
 
 | File Path | Function / Component | Inputs → Outputs (Contract) |
 | :--- | :--- | :--- |
-| `src/lib/r2/client.ts` | `s3Client` | Singleton `S3Client` configured with `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`) and `S3_REGION`. |
-| `src/lib/r2/presign.ts` | `generatePresignedUpload(input)`<br>`generatePresignedViewUrl(key, ttl)` | Input: `{ bucket: "public" \| "private", folder: string, fileName: string, contentType: string, byteSize: number }` → Output: `{ uploadUrl: string, objectKey: string }` (5-min expiry). |
+| `src/lib/storage/client.ts` | `s3Client` | Singleton `S3Client` configured with `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`) and `S3_REGION`. |
+| `src/lib/storage/presign.ts` | `generatePresignedUpload(input)`<br>`generatePresignedViewUrl(key, ttl)` | Input: `{ bucket: "public" \| "private", folder: string, fileName: string, contentType: string, byteSize: number }` → Output: `{ uploadUrl: string, objectKey: string }` (5-min expiry). |
 | `src/lib/validations/catalog.ts` | `presignRequestSchema`, `productUpsertSchema`, `categorySchema`, `heroReelSchema` | Enforces allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`), size caps (`<= 5 MB` images, `<= 20 MB` videos), and `sale_price >= 0`. |
 | `src/actions/media.ts` | `requestMediaUploadUrlAction(input)` | Checks session role (`SHOP_ADMIN` for public catalog/reels; guest/order check for private UPI proofs) → validates Zod → calls `generatePresignedUpload`. |
 | `src/actions/catalog.ts` | `createOrUpdateProductAction(input)`<br>`toggleProductStatusAction(id, field)`<br>`deleteProductAction(id)`<br>`upsertCategoryAction(input)`<br>`upsertHeroReelAction(input)` | Calls `requireShopAdmin()`. If `session.role === "DEMO_ADMIN"`, blocks deleting seed products (`id <= 10`) with a clear error message. |
@@ -222,7 +222,7 @@ nitya-jewellery/
 
 #### Edge Cases & Unit Test Specs (`tests/unit/catalog.test.ts`)
 - **Rupees vs. Paise Conversion:** Accept Rupees (`₹250`) in UI forms, multiply by `100` (`25000`) before saving to `INTEGER` paise columns, and render via a single `formatINR(paise: number)` helper.
-- **Slug Collisions & 4G Video:** Append a random 4-char suffix (`-a9f2`) if a generated slug already exists; render `r2_thumbnail_object_key` as `<video poster="...">` with `preload="none"` on homepage reels.
+- **Slug Collisions & 4G Video:** Append a random 4-char suffix (`-a9f2`) if a generated slug already exists; render `thumbnail_object_key` as `<video poster="...">` with `preload="none"` on homepage reels.
 - **Vitest Specs:**
   1. `presignRequestSchema` accepts `image/webp` under 5 MB and `video/mp4` under 20 MB, and rejects `.svg`, `.exe`, or a 25 MB video.
   2. `formatINR(25050)` formats cleanly to `"₹250.50"` and `formatINR(150000)` to `"₹1,500"`.
@@ -296,7 +296,7 @@ nitya-jewellery/
 | `src/app/(admin)/admin/*` & `src/app/manifest.ts` | Complete Admin PWA & Manifest | `/admin` (KPI cards + Notification Bell), `/admin/orders` (status controls, private screenshot viewer via 5-min signed URL, `PorterCopyButton`, `WhatsAppStatusButton`), `/admin/reviews`, `/admin/settings`, plus `manifest.ts` (`display: "standalone"`, Emerald theme color). |
 
 #### Edge Cases
-- **Private Screenshot Security:** Generate a fresh 5-minute presigned `GET` URL on the server only inside `/admin/orders/[id]` after `requireShopAdmin()` succeeds—never expose a public URL for `orders.private_r2_screenshot_key`.
+- **Private Screenshot Security:** Generate a fresh 5-minute presigned `GET` URL on the server only inside `/admin/orders/[id]` after `requireShopAdmin()` succeeds—never expose a public URL for `orders.private_screenshot_key`.
 - **Verified Review Integrity:** Derive `reviewer_display_name` from `orders.customer_name_snapshot` masked to first name + last initial (e.g., `"Priya S."`) on the server.
 
 ---
