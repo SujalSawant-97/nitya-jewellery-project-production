@@ -23,7 +23,7 @@ export const ShopSettingsInputSchema = z.object({
   shopPincode: z
     .string()
     .length(6)
-    .regex(/^\d{6}&/),
+    .regex(/^\d{6}$/),
   puneShippingFee: z.coerce.number().nonnegative(),
   outsidePuneShippingFee: z.coerce.number().nonnegative(),
   shopUpiId: z.string().trim(),
