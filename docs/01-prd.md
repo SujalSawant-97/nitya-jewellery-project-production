@@ -50,7 +50,7 @@ Nitya Jewellery is a local imitation and bridal jewelry shop in Dehugaon, Pune. 
 
 ### M1. Public Storefront & Media Showcase
 
-- **FR-1.1:** Homepage displays a curated **Hero & Trending Reels** carousel (5–10 short vertical MP4 videos managed by `SHOP_ADMIN`) alongside featured categories and bestsellers.
+- **FR-1.1:** Homepage displays a curated **Hero & Showcase** section (1 compressed hero MP4 video plus optional banner images managed by `SHOP_ADMIN`) alongside featured categories and bestsellers.
 - **FR-1.2:** Product listing pages support filtering by Category, Availability (`In Stock` / `Sold Out`), and Mode (`Buy` / `Rent Available`), plus search by title.
 - **FR-1.3:** Product detail pages display up to 5–6 zoomable photos, price, stock count, free-text description (sizes/details), rental badge (if rentable), and verified customer reviews. (No videos on product detail pages to preserve bandwidth.)
 
@@ -77,7 +77,7 @@ Nitya Jewellery is a local imitation and bridal jewelry shop in Dehugaon, Pune. 
 
 ### M5. Admin Catalog, Inventory & Porter Dispatch
 
-- **FR-5.1:** `SHOP_ADMIN` creates/edits products, compresses 5–6 images in the browser, and uploads directly to Backblaze B2 (S3-compatible object storage).
+- **FR-5.1:** `SHOP_ADMIN` creates/edits products, compresses 5–6 images in the browser, and uploads public catalog media directly to ImageKit Forever Free (`@imagekit/nodejs`).
 - **FR-5.2:** `SHOP_ADMIN` verifies submitted UTRs/screenshots in 1 click (`Mark Payment Verified`), or rejects invalid/unreceived payments (`Reject Payment` — restoring stock if cancelled).
 - **FR-5.3:** For Pune deliveries, `/admin` provides a **1-Click "Copy Porter Dispatch"** button that formats Pickup Address, Customer Name, Phone, Drop Address, Google Maps pin link, and Order ID for pasting into the consumer Porter app, plus an input to save the Porter tracking link.
 
@@ -92,9 +92,9 @@ Nitya Jewellery is a local imitation and bridal jewelry shop in Dehugaon, Pune. 
 ## 5. Non-Functional Requirements (NFRs)
 
 - **Performance:** Fast initial page loads on budget Android devices over 4G; product photos compressed to WebP (< 200 KB each); zero client-side video transcoding; zero heavy animation libraries.
-- **Reliability & Cost:** Must operate inside Cloudflare Pages/Workers Free, Backblaze B2 Free (S3-compatible object storage, 10 GB), and Neon PostgreSQL Free (1 GB / 100 CU-hours) with zero surprise bills.
+- **Reliability & Cost:** Must operate inside Cloudflare Pages/Workers Free, ImageKit Forever Free (3 GB DAM storage / 20 GB/mo bandwidth / 500 video units/mo, no credit card), Backblaze B2 Private Bucket (first 10 GB free, no credit card), and Neon PostgreSQL Free (1 GB / 100 CU-hours) with zero surprise bills.
 - **Data Integrity:** Stock deductions and order creation must run inside ACID database transactions with row-level locking (`FOR UPDATE`) so concurrent buyers cannot oversell a single-piece item.
-- **Security:** Admin routes protected by `HttpOnly`, `Secure`, `SameSite=Lax` signed JWT session cookies (`jose`) and Web Crypto PBKDF2 password hashing. Customer UPI screenshots stored in a private object storage bucket accessible only via short-lived signed URLs.
+- **Security:** Admin routes protected by `HttpOnly`, `Secure`, `SameSite=Lax` signed JWT session cookies (`jose`) and Web Crypto PBKDF2 password hashing. Customer UPI screenshots stored in a private Backblaze B2 bucket accessible only via short-lived signed URLs.
 
 ---
 

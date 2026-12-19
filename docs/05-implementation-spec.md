@@ -83,7 +83,7 @@ nitya-jewellery/
 │   ├── lib/
 │   │   ├── auth/                      # jose JWT sign/verify, Web Crypto PBKDF2, role guards
 │   │   ├── domain/                    # Pure business logic (geo.ts, pricing.ts, rental.ts, state-machines.ts)
-│   │   ├── storage/                   # S3-compatible presigned PUT & GET URL generators (Backblaze B2)
+│   │   ├── storage/                   # ImageKit (@imagekit/nodejs, public) + Backblaze B2 S3 presigned URLs (private proofs)
 │   │   ├── upi/                       # Dynamic UPI URI & QR code generator
 │   │   ├── validations/               # Zod schemas for every form and Server Action
 │   │   ├── porter.ts                  # 1-click Porter dispatch clipboard formatter
@@ -124,8 +124,8 @@ nitya-jewellery/
 4. **Configure `.env.local` (and add `.env.local` to `.gitignore`):**
    - `DATABASE_URL` (Neon Postgres `-pooler` connection string)
    - `JWT_SECRET` (random 32+ char secret via `openssl rand -hex 32`)
-   - `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Backblaze B2 S3-compatible credentials)
-   - `S3_PUBLIC_BUCKET_NAME`, `S3_PUBLIC_BASE_URL`, `S3_PRIVATE_BUCKET_NAME`
+   - `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT` (ImageKit Forever Free — public catalog, category, hero video & review media)
+   - `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PRIVATE_BUCKET_NAME` (Backblaze B2 private bucket — Slice 4 UPI payment screenshots)
    - `NEXT_PUBLIC_DEMO_MODE="false"`
 
 5. **Add NPM Scripts in `package.json`:**
@@ -145,7 +145,7 @@ nitya-jewellery/
 | :--- | :--- | :--- |
 | **Slice 1** | `feat/db-schema-and-seed` | `schema.ts` (13 tables), initial migration, `seed.ts` (categories, `store_settings`, `SUPERADMIN`), and `GET /api/health`. |
 | **Slice 2** | `feat/staff-auth` | PBKDF2 hashing, `jose` HttpOnly cookies, `middleware.ts`, `/login` (with `DEMO_ADMIN` gate), and `/superadmin` settings. |
-| **Slice 3** | `feat/catalog-and-media` | S3-compatible presigned PUT URLs, client WebP compression, Admin Product CRUD, Storefront Homepage, Catalog filters, and Product Detail page. |
+| **Slice 3** | `feat/catalog-and-media` | ImageKit (`@imagekit/nodejs`) signed public media uploads & CDN URLs, client WebP compression, Admin Product CRUD, Storefront Homepage, Catalog filters, and Product Detail page. |
 | **Slice 4** | `feat/sale-checkout-upi` | Cart drawer, Pune PIN shipping math, `FOR UPDATE` checkout transaction, Dynamic UPI QR, `/track/[token]`, and 12-digit UTR flow. |
 | **Slice 5** | `feat/rental-5km-booking` | Haversine 5 km check, date-overlap availability query, Rental Quote request, Admin quote pricing, and return deposit settlement. |
 | **Slice 6** | `feat/admin-ops-and-reviews` | Admin notification bell, 1-click Porter dispatch copy, WhatsApp `wa.me` status links, and Verified Purchase/Rental reviews. |
@@ -202,18 +202,19 @@ nitya-jewellery/
 
 ---
 
-### Slice 3: Direct S3/B2 Media Pipeline, Admin Catalog CRUD & Storefront
+### Slice 3: ImageKit Public Media Pipeline, Admin Catalog CRUD & Storefront
 - **Git Branch:** `feat/catalog-and-media`
-- **Goal:** Enable direct browser-to-object-storage presigned `PUT` uploads (with client WebP compression), build Admin Product/Category/Reel management, and launch the public Storefront.
+- **Goal:** Install `@imagekit/nodejs` (NOT the older `imagekit` package), enable direct browser-to-ImageKit signed uploads (no S3/B2 public bucket or CORS setup needed for Slice 3 public catalog media), build Admin Product/Category/Reel management, and launch the public Storefront. *(Private UPI payment proofs in Slice 4 will use the Backblaze B2 private bucket via `@aws-sdk/client-s3`, which will need S3-compatible CORS rules if browsers upload proofs directly via presigned `PUT`.)*
 
 #### Files & Function Contracts
 
 | File Path | Function / Component | Inputs → Outputs (Contract) |
 | :--- | :--- | :--- |
-| `src/lib/storage/client.ts` | `s3Client` | Singleton `S3Client` configured with `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`) and `S3_REGION`. |
-| `src/lib/storage/presign.ts` | `generatePresignedUpload(input)`<br>`generatePresignedViewUrl(key, ttl)` | Input: `{ bucket: "public" \| "private", folder: string, fileName: string, contentType: string, byteSize: number }` → Output: `{ uploadUrl: string, objectKey: string }` (5-min expiry). |
-| `src/lib/validations/catalog.ts` | `presignRequestSchema`, `productUpsertSchema`, `categorySchema`, `heroReelSchema` | Enforces allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`), size caps (`<= 5 MB` images, `<= 20 MB` videos), and `sale_price >= 0`. |
-| `src/actions/media.ts` | `requestMediaUploadUrlAction(input)` | Checks session role (`SHOP_ADMIN` for public catalog/reels; guest/order check for private UPI proofs) → validates Zod → calls `generatePresignedUpload`. |
+| `src/lib/storage/imagekit.ts` | `imagekitClient`, `getImageKitUploadAuth()`, `buildPublicMediaUrl(path, transform?)` | Uses `@imagekit/nodejs`: `client.helper.getAuthenticationParameters()` for server-signed client uploads and `client.helper.buildSrc()` for permanent `ik.imagekit.io/<id>` CDN URLs. |
+| `src/lib/storage/client.ts` | `s3Client` *(Slice 4 — private proofs)* | Singleton `S3Client` configured with `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`) and `S3_REGION` for Backblaze B2 private bucket (`S3_PRIVATE_BUCKET_NAME`). |
+| `src/lib/storage/presign.ts` | `generatePresignedUpload(input)`<br>`generatePresignedViewUrl(key, ttl)` *(Slice 4 — private proofs)* | Private UPI proofs only: `{ bucket: "private", folder: string, fileName: string, contentType: string, byteSize: number }` → Output: `{ uploadUrl: string, objectKey: string }` (5-min expiry). |
+| `src/lib/validations/catalog.ts` | `presignRequestSchema`, `productUpsertSchema`, `categorySchema`, `heroReelSchema` | Enforces allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`), size caps (`<= 5 MB` images, `<= 20 MB` hero video), and `sale_price >= 0`. |
+| `src/actions/media.ts` | `getPublicUploadAuthAction()` *(Slice 3)*<br>`requestPrivateProofUploadUrlAction(input)` *(Slice 4)* | `SHOP_ADMIN` for ImageKit public catalog/hero/review uploads; guest/order check for private B2 UPI proof presigned `PUT`. |
 | `src/actions/catalog.ts` | `createOrUpdateProductAction(input)`<br>`toggleProductStatusAction(id, field)`<br>`deleteProductAction(id)`<br>`upsertCategoryAction(input)`<br>`upsertHeroReelAction(input)` | Calls `requireShopAdmin()`. If `session.role === "DEMO_ADMIN"`, blocks deleting seed products (`id <= 10`) with a clear error message. |
 | `src/db/queries/catalog.ts` | `getHomepageData()`<br>`getFilteredCatalog(filters)`<br>`getProductBySlug(slug)` | Queries active categories, active hero reels, featured products, and filtered catalog items (`categorySlug`, `search`, `rentableOnly`, `sort`) joined with primary image (`sort_order = 1`). |
 | `src/components/admin/MediaUploader.tsx` | Client upload component | Compresses selected photos in-browser via `browser-image-compression` (`maxWidthOrHeight: 1600`, `fileType: "image/webp"`) → calls `requestMediaUploadUrlAction` → `fetch(uploadUrl, { method: "PUT", body: file })` → returns `objectKey`. |
@@ -313,6 +314,6 @@ nitya-jewellery/
 | `tests/e2e/rental-flow.spec.ts` | End-to-end test: Mock geolocation outside 5 km (`blocked`) → mock geolocation inside 5 km (`unlocked`) → request bridal rental dates → admin confirms quote fee + deposit → verify overlapping date booking is blocked. |
 | `sentry.client.config.ts` & `sentry.server.config.ts` | Configure Sentry Free with a `beforeSend` hook that scrubs `customer_phone`, `shipping_address`, and `upi_utr` from error payloads. |
 | `wrangler.jsonc` & `open-next.config.ts` | Configure `@opennextjs/cloudflare` with `"compatibility_flags": ["nodejs_compat"]` and test locally via `npm run preview`. |
-| **Docs Sync Pass (`docs/*`)** | Sync `docs/02-adr.md` (ADR-03 Backblaze B2 10 GB Free), `docs/03-system-and-db.md`, and `docs/04-testing-and-ops.md` with final implementation details. |
-| **Environment 1: Production (`nityajewellery.in`)** | Cloudflare Workers/Pages project connected to `main` with `NEXT_PUBLIC_DEMO_MODE="false"`, Neon `nitya-prod` DB, and `nitya-prod` Backblaze B2 buckets; register `https://nityajewellery.in/api/health` on Better Stack (3-minute interval). |
-| **Environment 2: Demo Sandbox (`nitya-jewellery-demo.pages.dev`)** | Second Cloudflare Workers/Pages project connected to `main` with `NEXT_PUBLIC_DEMO_MODE="true"`, Neon `nitya-demo` DB (seeded via `db:seed`), and `nitya-demo` Backblaze B2 buckets. |
+| **Docs Sync Pass (`docs/*`)** | Sync `docs/02-adr.md` (ADR-003 Hybrid: ImageKit Forever Free + Backblaze B2 Private Bucket), `docs/03-system-and-db.md`, and `docs/04-testing-and-ops.md` with final implementation details. |
+| **Environment 1: Production (`nityajewellery.in`)** | Cloudflare Workers/Pages project connected to `main` with `NEXT_PUBLIC_DEMO_MODE="false"`, Neon `nitya-prod` DB, ImageKit prod media (`ik.imagekit.io/<id>`), and private Backblaze B2 bucket `nitya-proofs-prod`; register `https://nityajewellery.in/api/health` on Better Stack (3-minute interval). |
+| **Environment 2: Demo Sandbox (`nitya-jewellery-demo.pages.dev`)** | Second Cloudflare Workers/Pages project connected to `main` with `NEXT_PUBLIC_DEMO_MODE="true"`, Neon `nitya-demo` DB (seeded via `db:seed`), ImageKit demo folder/project, and private Backblaze B2 bucket `nitya-proofs-demo`. |

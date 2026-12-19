@@ -16,10 +16,10 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Customer Mobile PWA**       | Next.js App Router + Tailwind + shadcn/ui             | Server-rendered catalog for fast 4G loading, homepage video reel showcase, cart drawer, Browser GPS 5 km check, guest checkout, Dynamic UPI QR display, and `/track/[token]` timeline.                     |
 | **Staff Admin PWA**           | Next.js App Router (`/admin` & `/superadmin`)         | Installable Android home-screen app for managing catalog, verifying 12-digit UTRs, pricing bridal rental quotes, copying Porter dispatch blocks, settling deposit deductions, and updating store settings. |
-| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, and presigned S3-compatible URL generation within a 10 ms CPU budget per request. |
+| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, ImageKit upload signing (`@imagekit/nodejs`), and B2 presigned URL generation within a 10 ms CPU budget per request. |
 | **Primary Relational Store**  | Neon PostgreSQL + Drizzle ORM                         | Stores normalized business records (`staff_users`, `products`, `customers`, `orders`, `rental_bookings`, `reviews`, `store_settings`) with ACID transactions and row-level locking (`FOR UPDATE`).         |
-| **Public Media Bucket**       | Backblaze B2 (S3-compatible object storage)           | Serves compressed product WebP photos (5–6 per item) and 5–10 homepage vertical MP4 reels via `S3_PUBLIC_BASE_URL` (e.g., `media.nityajewellery.in`).                                                     |
-| **Private Proof Bucket**      | Backblaze B2 (Private S3-compatible Bucket)           | Stores customer-uploaded UPI payment screenshots. Blocked from public internet access; readable only by authenticated admins via short-lived signed GET URLs.                                              |
+| **Public Media CDN**          | ImageKit Forever Free (`ik.imagekit.io/<id>`)        | Serves product images, category images, 1 compressed hero video, and public review photos via `IMAGEKIT_URL_ENDPOINT` (0 custom domains on free tier; URLs built with `@imagekit/nodejs` `client.helper.buildSrc()`). |
+| **Private Proof Bucket**      | Backblaze B2 (Private S3-compatible Bucket)           | Stores customer-uploaded UPI payment screenshots (first 10 GB free, no credit card). Blocked from public internet access; readable only by authenticated admins via short-lived signed GET URLs.               |
 | **Zero-Cost External Flows**  | WhatsApp (`wa.me`) + Consumer Porter App              | Pre-filled click-to-chat URLs for customer screenshot sharing and admin status updates; clipboard dispatch formatter for manual Porter booking.                                                            |
 | **Observability**             | Better Stack + Sentry Free                            | Better Stack pings `GET /api/health` every 3 minutes to verify site + Neon DB uptime; Sentry captures runtime frontend and Worker exceptions.                                                              |
 
@@ -27,7 +27,8 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 
 1. **Direct Media Upload Flow (Bypassing Serverless Payload Limits):**
 
-- Admin selects photos (compressed in-browser to WebP) or a short hero MP4 reel → Next.js Server Action validates file MIME type and size, then requests a short-lived **Presigned PUT URL** from Backblaze B2 (S3-compatible object storage) → Browser uploads binary bytes **directly to object storage** (never passing through Cloudflare Workers) → Browser sends the resulting object key to a Server Action to save in Neon PostgreSQL.
+- **Public Catalog Media (ImageKit):** Admin selects WebP-compressed photos or the compressed hero MP4 video → Server Action verifies `SHOP_ADMIN` and returns signed upload params via `@imagekit/nodejs` (`client.helper.getAuthenticationParameters()`) → Browser uploads directly to ImageKit → Browser sends the resulting ImageKit file path to a Server Action to save in Neon PostgreSQL (`*_key` column).
+- **Private UPI Payment Proofs (Backblaze B2):** Shopper submits proof → Server Action validates order ownership, MIME type, and size, then requests a short-lived **Presigned PUT URL** from the private Backblaze B2 bucket via `@aws-sdk/client-s3` → Browser uploads bytes directly to B2 → Object key is saved in `orders.private_screenshot_key`.
 
 2. **Prepaid Sale Checkout Flow:**
 
@@ -38,7 +39,7 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 - Shopper passes 5 km Dehugaon check → submits date range + contact info (`QUOTE_REQUESTED`, ₹0 due) → Owner negotiates via phone/WhatsApp and enters `rental_fee` + `security_deposit` (`QUOTE_CONFIRMED`) → Shopper opens `/track/[token]`, scans Dynamic UPI QR for `(rental_fee + security_deposit)`, and submits 12-digit UTR.
 
 > **Your HLD Diagram Task (`docs/diagrams/01-hld-architecture.png` & `.svg`):**
-> Draw the components in Section 1.1 and connect them with labeled arrows showing: _(a)_ HTTPS page/action requests, _(b)_ SQL over serverless driver to Neon, _(c)_ Presigned PUT/GET URLs vs. direct browser upload to Public/Private object storage buckets, _(d)_ `wa.me` / Porter handoff, and _(e)_ Better Stack / Sentry monitoring. Export at **3x PNG (white background)** + **SVG**.
+> Draw the components in Section 1.1 and connect them with labeled arrows showing: _(a)_ HTTPS page/action requests, _(b)_ SQL over serverless driver to Neon, _(c)_ ImageKit signed direct uploads/CDN (`ik.imagekit.io/<id>`) for public media & B2 presigned PUT/GET URLs for private UPI proofs, _(d)_ `wa.me` / Porter handoff, and _(e)_ Better Stack / Sentry monitoring. Export at **3x PNG (white background)** + **SVG**.
 
 ---
 
@@ -113,8 +114,8 @@ Every `RENTAL` order uses a two-stage flow (Quote Negotiation → Prepaid Deposi
 | **Customer PII Exposure**           | Public product pages and reviews never return phone numbers, full addresses, or full surnames—format reviewer names strictly as `First Name + Last Initial` (e.g., `Priya K.`).                                                            |
 | **Client-Side Price Tampering**     | Checkout Server Actions accept only `{ productId, quantity }` from the client and fetch authoritative prices and shipping fees directly from Neon PostgreSQL inside the transaction.                                                       |
 | **Duplicate / Fake UTR Replay**     | Enforce a database `UNIQUE` constraint on `upi_utr` (ignoring nulls) so one bank transaction reference cannot be submitted across multiple orders. Validate 12-digit numeric format via Zod.                                               |
-| **Unrestricted File Uploads**       | Generate short-lived (5-minute) presigned PUT URLs only after verifying role/order ownership, locking exact `Content-Type` (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and max byte size (2 MB images, 25 MB hero reels).       |
-| **Private Payment Screenshots**     | Store UPI screenshots in a **private object storage bucket** with no public domain. Generate 5-minute presigned GET URLs on demand only inside `requireShopAdmin()` actions.                                                               |
+| **Unrestricted File Uploads**       | Issue signed ImageKit upload params (public media) or 5-minute B2 presigned PUT URLs (private proofs) only after verifying role/order ownership, locking allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and size limits (within ImageKit's 25 MB image / 100 MB video caps; tighter app-level caps for uploads). |
+| **Private Payment Screenshots**     | Store UPI screenshots in a **private Backblaze B2 bucket** with no public access. Generate 5-minute presigned GET URLs on demand only inside `requireShopAdmin()` actions.                                                                                                                                                                       |
 | **Silent Payment Config Tampering** | Log every update to `store_settings` (especially `upi_id`, `upi_payee_name`, and shipping rates) into `settings_audit_logs` with `staff_user_id`, `old_value`, `new_value`, and timestamp.                                                 |
 | **Brute Force & Form Spam**         | Enable Cloudflare WAF rate-limiting rules on `/login`, order creation, and order lookup routes, backed by strict server-side Zod schemas on every mutation.                                                                                |
 
@@ -150,7 +151,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 - **Attributes:** Primary key ID, foreign key to `products` (cascade delete), `public_object_key`, alt text, sort order, created timestamp.
 
-7. **`hero_reels`** _(Homepage & Trending vertical videos — 5–10 total)_
+7. **`hero_reels`** _(Homepage showcase — 1 compressed hero video + optional image banners)_
 
 - **Attributes:** Primary key ID, optional foreign key to `products` (nullable, to link a reel to a featured bridal set), title/caption, `public_video_object_key`, `thumbnail_object_key`, sort order, active flag, created timestamp.
 

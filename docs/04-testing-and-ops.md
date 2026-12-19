@@ -2,7 +2,7 @@
 
 - **Project:** Nitya Jewellery — E-Commerce & Bridal Rental PWA
 - **Architecture Theme:** _"₹0-Until-Growth Architecture"_
-- **Purpose:** Defines the automated test matrix (Vitest + Playwright), boundary edge cases, recruiter demo sandbox isolation (`DEMO_ADMIN`), production deployment runbook (Cloudflare + Neon + Backblaze B2), monitoring setup (Better Stack + Sentry), and 3-day Client UAT handover plan.
+- **Purpose:** Defines the automated test matrix (Vitest + Playwright), boundary edge cases, recruiter demo sandbox isolation (`DEMO_ADMIN`), production deployment runbook (Cloudflare + Neon + ImageKit + Backblaze B2), monitoring setup (Better Stack + Sentry), and 3-day Client UAT handover plan.
 
 ---
 
@@ -84,7 +84,7 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Git Branch & Codebase** | `main` branch (exact same Next.js codebase)            | `main` branch (zero duplicate `/demo` routes)                                                                                                                |
 | **Database**              | Neon Project 1 (`nitya-prod`)                          | Neon Project 2 (`nitya-demo`, separate free project)                                                                                                         |
-| **Media Buckets**         | S3/B2 `nitya-media-prod` + `nitya-proofs-prod`         | S3/B2 `nitya-media-demo` + `nitya-proofs-demo`                                                                                                               |
+| **Media Storage**           | ImageKit (`IMAGEKIT_URL_ENDPOINT`, prod folder) + B2 Private `nitya-proofs-prod` | ImageKit (demo folder / separate project) + B2 Private `nitya-proofs-demo`                                                                                   |
 | **Environment Flag**      | `NEXT_PUBLIC_DEMO_MODE=false`                          | `NEXT_PUBLIC_DEMO_MODE=true`                                                                                                                                 |
 | **Admin Access**          | Email/Phone + Password only (`/login`)                 | Top sandbox banner with **1-Click Demo Admin Login** (`DEMO_ADMIN` role)                                                                                     |
 | **Mutation Rules**        | Full read/write access for `SHOP_ADMIN` & `SUPERADMIN` | `DEMO_ADMIN` can test order state transitions, Porter copy, and deposit math; blocked from editing `upi_id`, staff passwords, or deleting seed catalog items |
@@ -101,12 +101,12 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 
 1. **Domain & DNS:** Register `.in` domain (under shop owner's name/shop address for NIXI WHOIS compliance), point nameservers to Cloudflare Free DNS, and verify HTTPS/SSL certificate activation.
 2. **Neon PostgreSQL:** Create `nitya-prod` database, run Drizzle migrations, create initial `SUPERADMIN` and `SHOP_ADMIN` accounts, and populate `store_settings` with Dehugaon GPS coordinates, Pune PIN prefixes (`411`, `412`), and the owner's verified UPI ID.
-3. **Backblaze B2 (S3-compatible object storage):**
+3. **Hybrid Media Storage — ImageKit (Public) + Backblaze B2 (Private):**
 
-- Create public bucket (`nitya-media-prod`), attach custom subdomain `media.nityajewellery.in`, and configure CORS to allow `PUT` requests strictly from `[https://nityajewellery.in](https://nityajewellery.in)`.
-- Create private bucket (`nitya-proofs-prod`) with public access disabled.
+- **ImageKit Forever Free (Public Media):** Create account (no credit card), note `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, and default `IMAGEKIT_URL_ENDPOINT` (`https://ik.imagekit.io/<id>`). No B2 public bucket or CORS setup is needed for Slice 3 public catalog media (ImageKit handles public uploads and CDN delivery).
+- **Backblaze B2 Private Bucket (UPI Proofs):** Create private bucket (`nitya-proofs-prod`) with public access disabled. Note that the private B2 bucket will still need S3-compatible CORS rules in Slice 4 if browsers upload UPI proofs directly via presigned `PUT`.
 
-4. **Cloudflare Pages / Workers:** Deploy via `@opennextjs/cloudflare` with all required secrets (`DATABASE_URL`, `SESSION_SECRET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BUCKET_NAME`, `S3_PUBLIC_BASE_URL`, `S3_PRIVATE_BUCKET_NAME`, `SENTRY_DSN`, `NEXT_PUBLIC_DEMO_MODE=false`).
+4. **Cloudflare Pages / Workers:** Deploy via `@opennextjs/cloudflare` with all required secrets (`DATABASE_URL`, `JWT_SECRET`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PRIVATE_BUCKET_NAME`, `SENTRY_DSN`, `NEXT_PUBLIC_DEMO_MODE=false`).
 
 ### 5.2 Health Endpoint, Uptime & Error Monitoring
 

@@ -12,7 +12,7 @@
 | ----------- | ----------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ | ------------ |
 | **ADR-001** | Hosting & Architecture        | Next.js Modular Monolith on Cloudflare Pages/Workers Free                        | Vercel Hobby Free, Microservices                 | ₹0           |
 | **ADR-002** | Primary Database & ORM        | Neon PostgreSQL Free + Drizzle ORM + Hand-Written SQL Migrations                 | Supabase Free, Cloudflare D1                     | ₹0           |
-| **ADR-003** | Media Storage & Delivery      | Backblaze B2 Free (S3-compatible, Presigned PUTs + Hero-Only Reels)              | Supabase Storage, ImageKit Free, Cloudflare R2   | ₹0           |
+| **ADR-003** | Media Storage & Delivery      | Hybrid: ImageKit Forever Free (Public) + Backblaze B2 Private Bucket (Proofs)    | Supabase Storage, Cloudflare R2, Single-Bucket B2 | ₹0           |
 | **ADR-004** | Payments                      | Dynamic UPI QR Image + 12-Digit UTR Manual Verification                          | Razorpay / Cashfree PG, Clickable `upi://` Links | ₹0           |
 | **ADR-005** | Customer Identity & Comms     | Phone-Keyed Guest Checkout + `/track/[token]` + WhatsApp `wa.me`                 | SMS OTP (TRAI DLT), Mandatory Signup             | ₹0           |
 | **ADR-006** | Staff Auth & Authorization    | Custom `jose` HttpOnly Cookies + Web Crypto PBKDF2 (`SHOP_ADMIN` / `SUPERADMIN`) | Better-Auth, Clerk / Auth0                       | ₹0           |
@@ -54,24 +54,29 @@
 
 ---
 
-## ADR-003: Backblaze B2 (S3-Compatible Presigned URLs + Hero-Only Reels) over Supabase Storage, ImageKit & Cloudflare R2
+## ADR-003: Hybrid Media Storage — ImageKit Forever Free (Public) + Backblaze B2 Private Bucket (Proofs)
 
 - **Status:** Accepted
-- **Context:** Jewelry buyers rely on visual inspection. Originally, hosting 15–30s videos on every product page threatened to generate ~48 GB/month of egress bandwidth, while serverless platforms cap request bodies at 4.5 MB (blocking server-proxied video uploads). We also moved from Cloudflare R2 to Backblaze B2 before Slice 3 to stay on a no-credit-card free tier while keeping S3-compatible presigned PUT/GET URLs.
+- **Context:** Jewelry buyers rely on visual inspection (sharp product photos plus a hero video showcase), while serverless platforms cap request bodies at 4.5 MB (blocking server-proxied media uploads). We also need to stay on strictly no-credit-card free tiers for V1 launch, keep customer UPI payment screenshots completely private, and avoid managing a custom CDN subdomain/public bucket CORS pipeline for catalog media.
 - **Options Considered:**
 
-1. **Supabase Storage:** 5 GB monthly egress cap would be exhausted in ~3 days of reel views.
-2. **ImageKit Free:** 20 GB monthly bandwidth cap would be exceeded during active weeks, stopping media delivery until the next billing cycle.
-3. **Cloudflare R2 Free:** Offers 10 GB storage and ₹0 egress, _but_ requires a payment card on file to activate.
-4. **Backblaze B2 Free (S3-compatible):** Provides **10 GB storage** and S3-compatible presigned PUT/GET APIs with no credit card required on the free tier, allowing provider-agnostic `S3_*` env vars.
+1. **Supabase Storage:** 5 GB monthly egress cap would be exhausted quickly by image/video views.
+2. **Cloudflare R2 Free:** Offers 10 GB storage and ₹0 egress, _but_ requires a payment card on file to activate.
+3. **Backblaze B2 Alone (Public + Private Buckets):** 10 GB free with no credit card, _but_ lacks built-in image/video CDN transformation and adds public bucket CORS/domain setup for catalog media.
+4. **Hybrid — ImageKit Forever Free (Public Media) + Backblaze B2 Private Bucket (Private Proofs):** Gives built-in image/video optimization & global CDN for public catalog media alongside an isolated, zero-card S3-compatible private bucket for sensitive UPI payment screenshots.
 
 - **Decision:**
 
-1. **Product Scope Adjustment:** Restrict vertical video reels strictly to the **Homepage Hero & Trending section (5–10 videos total)** and use **5–6 compressed WebP photos** per product detail page. Total catalog storage stays under **250 MB** (2.5% of the 10 GB free limit).
-2. **Direct Presigned Uploads:** Compress images in the browser (`browser-image-compression`) and upload files directly from the browser to Backblaze B2 (S3-compatible object storage) via short-lived **presigned PUT URLs**, bypassing serverless payload limits.
-3. **Bucket Isolation:** Serve catalog photos/reels via a public object storage bucket (`S3_PUBLIC_BASE_URL` / custom subdomain `media.nityajewellery.in`) and store customer UPI payment screenshots in a **private bucket** accessed only via short-lived signed read URLs in `/admin`.
+1. **Public Media → ImageKit Forever Free (`@imagekit/nodejs`):**
+   - Stores product images, category images, 1 compressed hero video, and public review photos (`$0/mo`, no credit card, **3 GB DAM storage**, **20 GB/mo bandwidth**, **500 video units/mo**, **25 MB max image / 100 MB max video upload**).
+   - Uses ImageKit's current Node.js SDK (`@imagekit/nodejs`, not the legacy `imagekit` package): server signs client uploads via `client.helper.getAuthenticationParameters()` and builds permanent CDN URLs via `client.helper.buildSrc()`.
+   - Because Forever Free includes **0 custom domains**, public media uses the default `ik.imagekit.io/<id>` URL endpoint (`IMAGEKIT_URL_ENDPOINT`), not `media.nityajewellery.in`.
+2. **Private Media → Backblaze B2 Private Bucket (`@aws-sdk/client-s3`):**
+   - Stores customer UPI payment screenshots in an isolated private bucket (no credit card, **first 10 GB free**, free Class A/B/C API calls, **free egress up to 3× average monthly storage**).
+   - Accessed only via short-lived S3-compatible presigned `PUT`/`GET` URLs using provider-agnostic `S3_*` env vars. Existing `*_key` DB columns store ImageKit file paths for public media and B2 object keys for private proofs.
+3. **Scope Discipline:** Keep **1 compressed hero video** alongside sharp WebP product images (5–6 per item) so monthly traffic stays well inside ImageKit's 20 GB/mo bandwidth and 500 video units/mo caps.
 
-- **Trade-offs & Consequences:** No on-the-fly URL image resizing (handled at upload time via client compression), in exchange for ₹0/month storage with zero credit-card requirement and provider-agnostic `S3_*` wiring so swapping back to R2 or another S3-compatible host only requires env var changes.
+- **Trade-offs & Consequences:** ImageKit Forever Free includes **0 custom domains** (public URLs serve from `ik.imagekit.io/<id>` rather than `media.nityajewellery.in`) and its **20 GB/mo bandwidth limit is a hard stop until the monthly reset**—acceptable for early V1 traffic (~20–50 daily visitors), with a clean upgrade or S3-compatible swap path via `*_key` columns if traffic scales.
 
 ---
 
