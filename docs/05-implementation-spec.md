@@ -83,7 +83,7 @@ nitya-jewellery/
 │   ├── lib/
 │   │   ├── auth/                      # jose JWT sign/verify, Web Crypto PBKDF2, role guards
 │   │   ├── domain/                    # Pure business logic (geo.ts, pricing.ts, rental.ts, state-machines.ts)
-│   │   ├── storage/                   # ImageKit (@imagekit/nodejs, public) + Backblaze B2 S3 presigned URLs (private proofs)
+│   │   ├── storage/                   # ImageKit (@imagekit/next upload auth/render + @imagekit/nodejs delete by fileId) + B2 S3 presigned URLs (private proofs)
 │   │   ├── upi/                       # Dynamic UPI URI & QR code generator
 │   │   ├── validations/               # Zod schemas for every form and Server Action
 │   │   ├── porter.ts                  # 1-click Porter dispatch clipboard formatter
@@ -116,7 +116,7 @@ nitya-jewellery/
 
 3. **Install Production & Dev Dependencies:**
    ```bash
-   npm i drizzle-orm @neondatabase/serverless zod jose @aws-sdk/client-s3 @aws-sdk/s3-request-presigner browser-image-compression qrcode
+   npm i drizzle-orm @neondatabase/serverless zod jose @aws-sdk/client-s3 @aws-sdk/s3-request-presigner browser-image-compression qrcode @imagekit/next @imagekit/nodejs
    npm i -D @types/node@^24 drizzle-kit tsx dotenv @types/qrcode @opennextjs/cloudflare wrangler vitest @playwright/test
    ```
    *(Note: Ensure `wrangler.jsonc` includes `"compatibility_flags": ["nodejs_compat"]` so `@opennextjs/cloudflare` supports Node APIs on Cloudflare Workers.)*
@@ -124,7 +124,7 @@ nitya-jewellery/
 4. **Configure `.env.local` (and add `.env.local` to `.gitignore`):**
    - `DATABASE_URL` (Neon Postgres `-pooler` connection string)
    - `JWT_SECRET` (random 32+ char secret via `openssl rand -hex 32`)
-   - `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT` (ImageKit Forever Free — public catalog, category, hero video & review media)
+   - `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT` (ImageKit Forever Free — public product, hero video & review media)
    - `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PRIVATE_BUCKET_NAME` (Backblaze B2 private bucket — Slice 4 UPI payment screenshots)
    - `NEXT_PUBLIC_DEMO_MODE="false"`
 
@@ -145,7 +145,7 @@ nitya-jewellery/
 | :--- | :--- | :--- |
 | **Slice 1** | `feat/db-schema-and-seed` | `schema.ts` (13 tables), initial migration, `seed.ts` (categories, `store_settings`, `SUPERADMIN`), and `GET /api/health`. |
 | **Slice 2** | `feat/staff-auth` | PBKDF2 hashing, `jose` HttpOnly cookies, `middleware.ts`, `/login` (with `DEMO_ADMIN` gate), and `/superadmin` settings. |
-| **Slice 3** | `feat/catalog-and-media` | ImageKit (`@imagekit/nodejs`) signed public media uploads & CDN URLs, client WebP compression, Admin Product CRUD, Storefront Homepage, Catalog filters, and Product Detail page. |
+| **Slice 3** | `feat/catalog-and-media` | ImageKit (`@imagekit/next` auth/upload/render + `@imagekit/nodejs` delete by `fileId`), client WebP compression, Admin Product CRUD, Storefront Homepage (1 hero video + featured products), Catalog filters, and Product Detail page. |
 | **Slice 4** | `feat/sale-checkout-upi` | Cart drawer, Pune PIN shipping math, `FOR UPDATE` checkout transaction, Dynamic UPI QR, `/track/[token]`, and 12-digit UTR flow. |
 | **Slice 5** | `feat/rental-5km-booking` | Haversine 5 km check, date-overlap availability query, Rental Quote request, Admin quote pricing, and return deposit settlement. |
 | **Slice 6** | `feat/admin-ops-and-reviews` | Admin notification bell, 1-click Porter dispatch copy, WhatsApp `wa.me` status links, and Verified Purchase/Rental reviews. |
@@ -204,13 +204,13 @@ nitya-jewellery/
 
 ### Slice 3: ImageKit Public Media Pipeline, Admin Catalog CRUD & Storefront
 - **Git Branch:** `feat/catalog-and-media`
-- **Goal:** Install `@imagekit/nodejs` (NOT the older `imagekit` package), enable direct browser-to-ImageKit signed uploads (no S3/B2 public bucket or CORS setup needed for Slice 3 public catalog media), build Admin Product/Category/Reel management, and launch the public Storefront. *(Private UPI payment proofs in Slice 4 will use the Backblaze B2 private bucket via `@aws-sdk/client-s3`, which will need S3-compatible CORS rules if browsers upload proofs directly via presigned `PUT`.)*
+- **Goal:** Install `@imagekit/next`, `@imagekit/nodejs`, and `browser-image-compression` (keeping `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` for Slice 4), enable direct browser-to-ImageKit uploads via `@imagekit/next` (no S3/B2 public bucket or CORS setup needed for Slice 3 public catalog media), automatically delete orphaned ImageKit files by `fileId` via `@imagekit/nodejs` on delete/replace (products, removed product images during edit, hero video, and later fallback QR / review photos), build Admin Product/Category/Hero Video management (no separate category image uploader), and launch the public Storefront. *(Private UPI payment proofs in Slice 4 will use the Backblaze B2 private bucket via `@aws-sdk/client-s3`, which will need S3-compatible CORS rules if browsers upload proofs directly via presigned `PUT`.)*
 
 #### Files & Function Contracts
 
 | File Path | Function / Component | Inputs → Outputs (Contract) |
 | :--- | :--- | :--- |
-| `src/lib/storage/imagekit.ts` | `imagekitClient`, `getImageKitUploadAuth()`, `buildPublicMediaUrl(path, transform?)` | Uses `@imagekit/nodejs`: `client.helper.getAuthenticationParameters()` for server-signed client uploads and `client.helper.buildSrc()` for permanent `ik.imagekit.io/<id>` CDN URLs. |
+| `src/lib/storage/imagekit.ts` | `imagekitClient`, `getImageKitUploadAuth()`, `deleteImageKitFile(fileId)` | Uses `@imagekit/next/server` (`getUploadAuthParams`) for upload auth and `@imagekit/next` (`upload()`, `<Image>`, `<Video>`, `buildSrc`) for uploads/rendering. Uses `@imagekit/nodejs` **strictly** for server-side deletion directly by `fileId` (no file-search lookup). |
 | `src/lib/storage/client.ts` | `s3Client` *(Slice 4 — private proofs)* | Singleton `S3Client` configured with `S3_ENDPOINT` (`https://s3.<region>.backblazeb2.com`) and `S3_REGION` for Backblaze B2 private bucket (`S3_PRIVATE_BUCKET_NAME`). |
 | `src/lib/storage/presign.ts` | `generatePresignedUpload(input)`<br>`generatePresignedViewUrl(key, ttl)` *(Slice 4 — private proofs)* | Private UPI proofs only: `{ bucket: "private", folder: string, fileName: string, contentType: string, byteSize: number }` → Output: `{ uploadUrl: string, objectKey: string }` (5-min expiry). |
 | `src/lib/validations/catalog.ts` | `presignRequestSchema`, `productUpsertSchema`, `categorySchema`, `heroReelSchema` | Enforces allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`), size caps (`<= 5 MB` images, `<= 20 MB` hero video), and `sale_price >= 0`. |
@@ -219,11 +219,11 @@ nitya-jewellery/
 | `src/db/queries/catalog.ts` | `getHomepageData()`<br>`getFilteredCatalog(filters)`<br>`getProductBySlug(slug)` | Queries active categories, active hero reels, featured products, and filtered catalog items (`categorySlug`, `search`, `rentableOnly`, `sort`) joined with primary image (`sort_order = 1`). |
 | `src/components/admin/MediaUploader.tsx` | Client upload component | Compresses selected photos in-browser via `browser-image-compression` (`maxWidthOrHeight: 1600`, `fileType: "image/webp"`) → calls `requestMediaUploadUrlAction` → `fetch(uploadUrl, { method: "PUT", body: file })` → returns `objectKey`. |
 | `src/app/(admin)/admin/products/*` | Admin Catalog Manager | Mobile-first product list, add/edit form (title, category dropdown, free-text description for sizes/finish, price in ₹ converted to paise, stock qty, `is_rentable`, `is_featured`, `is_active`, max 6 images). |
-| `src/app/(storefront)/*` | Public Storefront Pages | `page.tsx` (Emerald & Gold theme, Hero Banner Carousel, Featured Grid, Trending 9:16 Reels strip), `catalog/page.tsx` (search + category chips + sort), `product/[slug]/page.tsx` (gallery, description, Buy/Rent action bar, verified reviews). |
+| `src/app/(storefront)/*` | Public Storefront Pages | `page.tsx` (Emerald & Gold theme, 1 active compressed hero video with `preload="none"` + auto `ik-thumbnail.jpg` poster, Featured Grid pulled from `products` where `isFeatured = true` and `isActive = true`), `catalog/page.tsx` (search + text category chips + sort), `product/[slug]/page.tsx` (gallery, description, Buy/Rent action bar, verified reviews). |
 
 #### Edge Cases & Unit Test Specs (`tests/unit/catalog.test.ts`)
-- **Rupees vs. Paise Conversion:** Accept Rupees (`₹250`) in UI forms, multiply by `100` (`25000`) before saving to `INTEGER` paise columns, and render via a single `formatINR(paise: number)` helper.
-- **Slug Collisions & 4G Video:** Append a random 4-char suffix (`-a9f2`) if a generated slug already exists; render `thumbnail_object_key` as `<video poster="...">` with `preload="none"` on homepage reels.
+- **Orphan Cleanup & 4G Video:** Delete orphaned ImageKit files directly by stored `fileId` via `@imagekit/nodejs` whenever a product, removed product image, hero video (and later fallback QR / review photo) is deleted or replaced.
+- **Slug Collisions & 4G Video:** Append a random 4-char suffix (`-a9f2`) if a generated slug already exists; render the 1 active hero video with `preload="none"` and ImageKit's auto `ik-thumbnail.jpg` poster (no separate thumbnail column).
 - **Vitest Specs:**
   1. `presignRequestSchema` accepts `image/webp` under 5 MB and `video/mp4` under 20 MB, and rejects `.svg`, `.exe`, or a 25 MB video.
   2. `formatINR(25050)` formats cleanly to `"₹250.50"` and `formatINR(150000)` to `"₹1,500"`.

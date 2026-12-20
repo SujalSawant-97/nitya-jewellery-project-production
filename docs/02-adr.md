@@ -67,14 +67,17 @@
 
 - **Decision:**
 
-1. **Public Media → ImageKit Forever Free (`@imagekit/nodejs`):**
-   - Stores product images, category images, 1 compressed hero video, and public review photos (`$0/mo`, no credit card, **3 GB DAM storage**, **20 GB/mo bandwidth**, **500 video units/mo**, **25 MB max image / 100 MB max video upload**).
-   - Uses ImageKit's current Node.js SDK (`@imagekit/nodejs`, not the legacy `imagekit` package): server signs client uploads via `client.helper.getAuthenticationParameters()` and builds permanent CDN URLs via `client.helper.buildSrc()`.
+1. **Public Media → ImageKit Forever Free (`@imagekit/next` + `@imagekit/nodejs`):**
+   - Stores product images, 1 active compressed hero video (with `preload="none"` and ImageKit's auto `ik-thumbnail.jpg` poster — no separate uploaded thumbnail), and public review photos (`$0/mo`, no credit card, **3 GB DAM storage**, **20 GB/mo bandwidth**, **500 video units/mo**, **25 MB max image / 100 MB max video upload**).
+   - **Categories** have no separate image uploader (text filter chips or reuse a product image), and **homepage featured/mid-page sections** pull directly from `products` (`isFeatured = true`, `isActive = true`).
+   - Uses **`@imagekit/next`** for server upload auth (`getUploadAuthParams` from `@imagekit/next/server`), client uploads (`upload()`), and `<Image>` / `<Video>` / `buildSrc` rendering.
+   - Uses **`@imagekit/nodejs`** **strictly** for server-side deletion of orphaned files directly by `fileId` (no file-search lookup workaround).
+   - Every ImageKit-backed table stores both a relative `filePath` (in existing `*_key` / `*_object_key` columns, keeping `IMAGEKIT_URL_ENDPOINT` swappable) and a nullable `*_file_id` column (`public_object_file_id`, `public_video_file_id`, `fallback_static_upi_qr_file_id`, `review_photo_file_id`) so deletes/replacements are a single direct SDK call.
    - Because Forever Free includes **0 custom domains**, public media uses the default `ik.imagekit.io/<id>` URL endpoint (`IMAGEKIT_URL_ENDPOINT`), not `media.nityajewellery.in`.
 2. **Private Media → Backblaze B2 Private Bucket (`@aws-sdk/client-s3`):**
    - Stores customer UPI payment screenshots in an isolated private bucket (no credit card, **first 10 GB free**, free Class A/B/C API calls, **free egress up to 3× average monthly storage**).
    - Accessed only via short-lived S3-compatible presigned `PUT`/`GET` URLs using provider-agnostic `S3_*` env vars. Existing `*_key` DB columns store ImageKit file paths for public media and B2 object keys for private proofs.
-3. **Scope Discipline:** Keep **1 compressed hero video** alongside sharp WebP product images (5–6 per item) so monthly traffic stays well inside ImageKit's 20 GB/mo bandwidth and 500 video units/mo caps.
+3. **Scope Discipline & Orphan Cleanup:** Keep **1 active compressed hero video** alongside sharp WebP product images (5–6 per item) so monthly traffic stays well inside ImageKit's 20 GB/mo bandwidth and 500 video units/mo caps. Automatically delete orphaned ImageKit files by `fileId` on delete/replace (products, removed product images during edit, hero video, and later fallback QR / review photos).
 
 - **Trade-offs & Consequences:** ImageKit Forever Free includes **0 custom domains** (public URLs serve from `ik.imagekit.io/<id>` rather than `media.nityajewellery.in`) and its **20 GB/mo bandwidth limit is a hard stop until the monthly reset**—acceptable for early V1 traffic (~20–50 daily visitors), with a clean upgrade or S3-compatible swap path via `*_key` columns if traffic scales.
 

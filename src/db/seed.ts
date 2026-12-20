@@ -35,6 +35,7 @@ await db
     shopUpiId: "nityajewellery@upi",
     upiPayeeName: "Nitya Jewellery",
     fallbackStaticUpiQrKey: null,
+    fallbackStaticUpiQrFileId: null,
     ordersPaused: false,
   })
   .onConflictDoNothing();
@@ -143,8 +144,8 @@ await db
     },
     {
       categoryId: 2,
-      slug: "Moti Peshwai Thushi",
-      title: "moti-peshwai-thushi",
+      slug: "moti-peshwai-thushi",
+      title: "Moti Peshwai Thushi",
       description: "Pearl-studded adjustable choker with golden ghat.",
       salePrice: 1250,
       stockQuantity: 5,
@@ -194,12 +195,14 @@ await db
     {
       productId: 1,
       publicObjectKey: "seed/royal-kemp-bridal-set-1.webp",
+      publicObjectFileId: null,
       altText: "Royal Kemp Bridal Set front view",
       sortOrder: 1,
     },
     {
       productId: 2,
       publicObjectKey: "traditional-kolhapuri-saaj",
+      publicObjectFileId: null,
       altText: "Traditional Kolhapuri Saaj closeup",
       sortOrder: 1,
     },
@@ -212,7 +215,7 @@ await db
     productId: 1,
     caption: "Bridal Season Collection — Rent or Buy in Dehugaon",
     publicVideoObjectKey: null,
-    thumbnailObjectKey: "seed/hero-bridal-thumb.webp",
+    publicVideoFileId: null,
     sortOrder: 1,
     activeFlag: true,
     mediaType: "IMAGE",
@@ -323,6 +326,7 @@ await db
     starRating: 5,
     reviewCommentText: "Beautiful pearl finish and quick delivery in Dehugaon!",
     reviewPhotoKey: null,
+    reviewPhotoFileId: null,
     adminReply: "Thank you so much, Priya!",
     isVisible: true,
   })

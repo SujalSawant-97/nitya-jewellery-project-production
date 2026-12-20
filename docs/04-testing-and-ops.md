@@ -91,7 +91,7 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 
 **Seed Script (`seed.ts`) Requirements:**
 
-- Idempotent script (`ON CONFLICT DO NOTHING`) that populates 6 Indian imitation jewelry categories, 12–15 sample products (mix of sale-only and rentable bridal sets), 3 sample homepage vertical reels, 4 sample orders across different states (`UTR_SUBMITTED`, `VERIFIED_PAID`, `QUOTE_REQUESTED`, `DELIVERED`), and 5 verified/Instagram reviews.
+- Idempotent script (`ON CONFLICT DO NOTHING`) that populates 6–8 Indian imitation jewelry categories, sample products (mix of sale-only and rentable bridal sets), 1 sample homepage hero video entry, sample orders across different states, and verified/Instagram reviews.
 
 ---
 
@@ -124,7 +124,7 @@ To protect the shop owner's live inventory and orders while giving recruiters an
 
 Before announcing the website on `@nitya_jwllery15`, run a structured **3-day User Acceptance Testing (UAT)** directly on the shop owner's Android smartphone:
 
-- **Day 1 — Catalog & PWA Setup:** Install `/admin` to the owner's Android home screen; test creating 3 real products with camera photos (verifying in-browser WebP compression and direct object storage upload) and uploading 2 homepage bridal reels.
+- **Day 1 — Catalog & PWA Setup:** Install `/admin` to the owner's Android home screen; test creating 3 real products with camera photos (verifying in-browser WebP compression and direct ImageKit upload) and uploading 1 compressed homepage hero video.
 - **Day 2 — Live ₹1 End-to-End Order & Rental Test:** Place a real `₹1` test sale order from a separate phone, scan the Dynamic UPI QR with GPay/PhonePe, submit the 12-digit UTR, verify the in-app notification bell, test the **1-Click Copy Porter Dispatch** button into the Porter app, and test a 5 km bridal rental quote + deposit settlement.
 - **Day 3 — Handover & Sign-Off:**
 - Deliver a **1-page visual Owner Operations Guide** (covering: adding products, verifying UTRs, pricing rentals, Porter dispatch, and settling deposits).

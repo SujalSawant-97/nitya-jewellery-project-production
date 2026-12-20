@@ -16,9 +16,9 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Customer Mobile PWA**       | Next.js App Router + Tailwind + shadcn/ui             | Server-rendered catalog for fast 4G loading, homepage video reel showcase, cart drawer, Browser GPS 5 km check, guest checkout, Dynamic UPI QR display, and `/track/[token]` timeline.                     |
 | **Staff Admin PWA**           | Next.js App Router (`/admin` & `/superadmin`)         | Installable Android home-screen app for managing catalog, verifying 12-digit UTRs, pricing bridal rental quotes, copying Porter dispatch blocks, settling deposit deductions, and updating store settings. |
-| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, ImageKit upload signing (`@imagekit/nodejs`), and B2 presigned URL generation within a 10 ms CPU budget per request. |
+| **Application Server & Edge** | Cloudflare Pages / Workers (`@opennextjs/cloudflare`) | Executes Server Components, Server Actions, input validation (Zod), `jose` session verification, Haversine distance math, ImageKit upload auth (`@imagekit/next/server`), direct orphan deletes by `fileId` (`@imagekit/nodejs`), and B2 presigned URL generation within a 10 ms CPU budget per request. |
 | **Primary Relational Store**  | Neon PostgreSQL + Drizzle ORM                         | Stores normalized business records (`staff_users`, `products`, `customers`, `orders`, `rental_bookings`, `reviews`, `store_settings`) with ACID transactions and row-level locking (`FOR UPDATE`).         |
-| **Public Media CDN**          | ImageKit Forever Free (`ik.imagekit.io/<id>`)        | Serves product images, category images, 1 compressed hero video, and public review photos via `IMAGEKIT_URL_ENDPOINT` (0 custom domains on free tier; URLs built with `@imagekit/nodejs` `client.helper.buildSrc()`). |
+| **Public Media CDN**          | ImageKit Forever Free (`ik.imagekit.io/<id>`)        | Serves product images, 1 active compressed hero video (auto `ik-thumbnail.jpg` poster), and public review photos via `IMAGEKIT_URL_ENDPOINT` (0 custom domains on free tier). Rendered with `@imagekit/next` (`<Image>` / `<Video>` / `buildSrc`); orphans deleted by `fileId` with `@imagekit/nodejs`. |
 | **Private Proof Bucket**      | Backblaze B2 (Private S3-compatible Bucket)           | Stores customer-uploaded UPI payment screenshots (first 10 GB free, no credit card). Blocked from public internet access; readable only by authenticated admins via short-lived signed GET URLs.               |
 | **Zero-Cost External Flows**  | WhatsApp (`wa.me`) + Consumer Porter App              | Pre-filled click-to-chat URLs for customer screenshot sharing and admin status updates; clipboard dispatch formatter for manual Porter booking.                                                            |
 | **Observability**             | Better Stack + Sentry Free                            | Better Stack pings `GET /api/health` every 3 minutes to verify site + Neon DB uptime; Sentry captures runtime frontend and Worker exceptions.                                                              |
@@ -27,7 +27,7 @@ Nitya Jewellery is structured as a **Serverless Modular Monolith** deployed at t
 
 1. **Direct Media Upload Flow (Bypassing Serverless Payload Limits):**
 
-- **Public Catalog Media (ImageKit):** Admin selects WebP-compressed photos or the compressed hero MP4 video → Server Action verifies `SHOP_ADMIN` and returns signed upload params via `@imagekit/nodejs` (`client.helper.getAuthenticationParameters()`) → Browser uploads directly to ImageKit → Browser sends the resulting ImageKit file path to a Server Action to save in Neon PostgreSQL (`*_key` column).
+- **Public Catalog Media (ImageKit):** Admin selects WebP-compressed photos or the 1 active compressed hero MP4 video → Server Action verifies `SHOP_ADMIN` and returns signed upload auth via `getUploadAuthParams` (`@imagekit/next/server`) → Browser uploads directly via `@imagekit/next` `upload()` → Browser sends the resulting relative ImageKit `filePath` + `fileId` to a Server Action to save in Neon PostgreSQL (`*_key` + `*_file_id` columns). On delete/replace, the server deletes the old file directly via `@imagekit/nodejs` using its stored `fileId`.
 - **Private UPI Payment Proofs (Backblaze B2):** Shopper submits proof → Server Action validates order ownership, MIME type, and size, then requests a short-lived **Presigned PUT URL** from the private Backblaze B2 bucket via `@aws-sdk/client-s3` → Browser uploads bytes directly to B2 → Object key is saved in `orders.private_screenshot_key`.
 
 2. **Prepaid Sale Checkout Flow:**
@@ -107,14 +107,14 @@ Every `RENTAL` order uses a two-stage flow (Quote Negotiation → Prepaid Deposi
 | Threat Vector                       | Security Control & Implementation Rule                                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Staff Password Compromise**       | Hash passwords using native Web Crypto **`crypto.subtle` PBKDF2** (SHA-256, 100,000 iterations, 16-byte random salt) running in < 1 ms CPU on Cloudflare Workers. Compare hashes using constant-time byte comparison.                      |
-| **Session Hijacking / XSS**         | Sign stateless `HS256` JWTs (`jose`) with a 256-bit `SESSION_SECRET` and store in a cookie with `HttpOnly=true`, `Secure=true`, `SameSite=Lax`, `Path=/`, and 7-day expiry.                                                                |
+| **Session Hijacking / XSS**         | Sign stateless `HS256` JWTs (`jose`) with a 256-bit `JWT_SECRET` and store in a cookie with `HttpOnly=true`, `Secure=true`, `SameSite=Lax`, `Path=/`, and 7-day expiry.                                                                    |
 | **Unauthorized Admin Execution**    | Apply two layers: _(1)_ `middleware.ts` blocks unauthenticated requests to `/admin/*` and `/superadmin/*`; _(2)_ Every Server Action explicitly calls `requireShopAdmin()` or `requireSuperAdmin()` before reading or mutating Neon DB.    |
 | **Demo Sandbox Tampering**          | When `DEMO_MODE=true`, 1-click Demo Login issues a `DEMO_ADMIN` role cookie. Server Actions block `DEMO_ADMIN` from modifying `upi_id`, `staff_users`, or deleting core seed data.                                                         |
 | **Guest Order Enumeration (IDOR)**  | Never expose sequential order IDs in URLs. Generate a cryptographically random 32-character URL-safe `tracking_token` for `/track/[token]`. Manual order lookup requires matching **both** `order_number` AND normalized 10-digit `phone`. |
 | **Customer PII Exposure**           | Public product pages and reviews never return phone numbers, full addresses, or full surnames—format reviewer names strictly as `First Name + Last Initial` (e.g., `Priya K.`).                                                            |
 | **Client-Side Price Tampering**     | Checkout Server Actions accept only `{ productId, quantity }` from the client and fetch authoritative prices and shipping fees directly from Neon PostgreSQL inside the transaction.                                                       |
 | **Duplicate / Fake UTR Replay**     | Enforce a database `UNIQUE` constraint on `upi_utr` (ignoring nulls) so one bank transaction reference cannot be submitted across multiple orders. Validate 12-digit numeric format via Zod.                                               |
-| **Unrestricted File Uploads**       | Issue signed ImageKit upload params (public media) or 5-minute B2 presigned PUT URLs (private proofs) only after verifying role/order ownership, locking allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and size limits (within ImageKit's 25 MB image / 100 MB video caps; tighter app-level caps for uploads). |
+| **Unrestricted File Uploads**       | Issue signed ImageKit upload auth (`getUploadAuthParams`, public media) or 5-minute B2 presigned PUT URLs (private proofs) only after verifying role/order ownership, locking allowed MIME types (`image/webp`, `image/jpeg`, `image/png`, `video/mp4`) and size limits (within ImageKit's 25 MB image / 100 MB video caps; tighter app-level caps for uploads). |
 | **Private Payment Screenshots**     | Store UPI screenshots in a **private Backblaze B2 bucket** with no public access. Generate 5-minute presigned GET URLs on demand only inside `requireShopAdmin()` actions.                                                                                                                                                                       |
 | **Silent Payment Config Tampering** | Log every update to `store_settings` (especially `upi_id`, `upi_payee_name`, and shipping rates) into `settings_audit_logs` with `staff_user_id`, `old_value`, `new_value`, and timestamp.                                                 |
 | **Brute Force & Form Spam**         | Enable Cloudflare WAF rate-limiting rules on `/login`, order creation, and order lookup routes, backed by strict server-side Zod schemas on every mutation.                                                                                |
@@ -133,7 +133,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 2. **`store_settings`** _(Single configuration row)_
 
-- **Attributes:** Singleton key (`id = 1`), shop name, inquiry phone, WhatsApp phone, shop timings text, Dehugaon latitude & longitude, max rental radius in km (default `5`), Pune PIN prefixes list, Pune shipping fee (paise), outside-Pune shipping fee (paise), active `upi_id`, `upi_payee_name`, `fallback_static_upi_qr_key`, `orders_paused` flag, updated timestamp.
+- **Attributes:** Singleton key (`id = 1`), shop name, inquiry phone, WhatsApp phone, shop timings text, Dehugaon latitude & longitude, max rental radius in km (default `5`), Pune PIN prefixes list, Pune shipping fee (whole rupees), outside-Pune shipping fee (whole rupees), active `upi_id`, `upi_payee_name`, `fallback_static_upi_qr_key` (relative ImageKit `filePath`), `fallback_static_upi_qr_file_id` (ImageKit `fileId`), `orders_paused` flag, updated timestamp.
 
 3. **`settings_audit_logs`** _(1:N from `staff_users`)_
 
@@ -149,11 +149,11 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 6. **`product_images`** _(N:1 to `products` — max 5–6 per product)_
 
-- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), `public_object_key`, alt text, sort order, created timestamp.
+- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), `public_object_key` (relative ImageKit `filePath`), `public_object_file_id` (ImageKit `fileId`), alt text, sort order, created timestamp.
 
-7. **`hero_reels`** _(Homepage showcase — 1 compressed hero video + optional image banners)_
+7. **`hero_section_reels`** _(Homepage hero showcase — 1 active compressed hero video; uses ImageKit's auto `ik-thumbnail.jpg` poster)_
 
-- **Attributes:** Primary key ID, optional foreign key to `products` (nullable, to link a reel to a featured bridal set), title/caption, `public_video_object_key`, `thumbnail_object_key`, sort order, active flag, created timestamp.
+- **Attributes:** Primary key ID, optional foreign key to `products` (nullable, to link the hero video to a featured bridal set), title/caption, `public_video_object_key` (relative ImageKit `filePath`), `public_video_file_id` (ImageKit `fileId`), sort order, active flag, created timestamp, `media_type` (`VIDEO` | `IMAGE`). *(No separate thumbnail column; homepage featured/mid-page sections pull from `products` where `is_featured = true` and `is_active = true`.)*
 
 8. **`customers`** _(Phone-keyed shopper records)_
 
@@ -173,7 +173,7 @@ Use the **Story → Model → Schema** workflow to design your ER diagram visual
 
 12. **`reviews`** _(Verified purchase/rental reviews & Instagram features)_
 
-- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), **unique** nullable foreign key to `order_items` (enforces max 1 review per purchased/rented item), source type (`VERIFIED_PURCHASE` | `VERIFIED_RENTAL` | `INSTAGRAM_FEATURE`), masked reviewer display name (e.g., `Priya K.`), star rating (`1` to `5`), optional comment text, optional `review_photo_key`, optional admin reply, `is_visible` boolean (default `true`), created timestamp.
+- **Attributes:** Primary key ID, foreign key to `products` (cascade delete), **unique** nullable foreign key to `order_items` (enforces max 1 review per purchased/rented item), source type (`VERIFIED_PURCHASE` | `VERIFIED_RENTAL` | `INSTAGRAM_FEATURE`), masked reviewer display name (e.g., `Priya K.`), star rating (`1` to `5`), optional comment text, optional `review_photo_key` (relative ImageKit `filePath`), optional `review_photo_file_id` (ImageKit `fileId`), optional admin reply, `is_visible` boolean (default `true`), created timestamp.
 
 13. **`admin_notifications`** _(In-app notification bell feed)_
 

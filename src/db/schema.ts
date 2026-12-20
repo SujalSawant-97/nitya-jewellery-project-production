@@ -103,6 +103,7 @@ export const storeSettingsTable = pgTable(
     shopUpiId: text("shop_upi_id").notNull(),
     upiPayeeName: text("upi_payee_name").notNull(),
     fallbackStaticUpiQrKey: text("fallback_static_upi_qr_key"),
+    fallbackStaticUpiQrFileId: text("fallback_static_upi_qr_file_id"),
     ordersPaused: boolean("orders_paused").default(false).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
@@ -176,6 +177,7 @@ export const productImagesTable = pgTable("product_images", {
       onDelete: "cascade",
     }),
   publicObjectKey: text("public_object_key"),
+  publicObjectFileId: text("public_object_file_id"),
   altText: text("alt_text"),
   sortOrder: smallint("sort_order"),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -191,7 +193,7 @@ export const heroSectionReelsTable = pgTable("hero_section_reels", {
   }),
   caption: text("caption"),
   publicVideoObjectKey: text("public_video_object_key"),
-  thumbnailObjectKey: text("thumbnail_object_key"),
+  publicVideoFileId: text("public_video_file_id"),
   sortOrder: smallint("sort_order").notNull(),
   activeFlag: boolean("active_flag").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -348,6 +350,7 @@ export const reviewsTable = pgTable(
     starRating: smallint("star_rating").notNull(),
     reviewCommentText: text("review_comment_text"),
     reviewPhotoKey: text("review_photo_key"),
+    reviewPhotoFileId: text("review_photo_file_id"),
     adminReply: text("admin_reply"),
     isVisible: boolean("is_visible").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })

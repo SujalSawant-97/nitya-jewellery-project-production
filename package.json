@@ -21,6 +21,8 @@
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@base-ui/react": "^1.9.0",
+    "@imagekit/next": "^2.1.6",
+    "@imagekit/nodejs": "^7.15.0",
     "@neondatabase/serverless": "^1.2.2",
     "browser-image-compression": "^2.0.2",
     "class-variance-authority": "^0.7.1",
