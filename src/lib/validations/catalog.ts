@@ -4,7 +4,7 @@ import { z } from "zod";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_VIDEO_BYTES = 20 * 1024 * 1024; // 20 MB
 
-export const publicUploadAuthSchema = z
+export const PublicUploadAuthSchema = z
   .object({
     folder: z.enum(["products", "hero", "reviews"]),
     fileName: z.string().min(1),
@@ -32,12 +32,14 @@ export const publicUploadAuthSchema = z
     }
   });
 
-export const imageAssetSchema = z.object({
+export type PublicUploadAuthInput = z.infer<typeof PublicUploadAuthSchema>;
+
+export const ImageAssetSchema = z.object({
   filePath: z.string().min(1),
   fileId: z.string().min(1).nullable().optional(),
 });
 
-export const productUpsertSchema = z.object({
+export const ProductUpsertSchema = z.object({
   id: z.coerce.number().int().positive().optional(),
   title: z.string().trim().min(1, "Title is required"),
   categoryId: z.coerce.number().int().positive("Category is required"),
@@ -46,19 +48,19 @@ export const productUpsertSchema = z.object({
     .number()
     .int("Price must be a whole number (no decimals)")
     .min(0, "Price cannot be negative"),
-  stockQty: z.coerce
+  stockQuantity: z.coerce
     .number()
     .int("Stock quantity must be a whole number")
     .min(0, "Stock cannot be negative"),
   isRentable: z.boolean().default(false),
   isFeatured: z.boolean().default(false),
   isActive: z.boolean().default(true),
-  images: z.array(imageAssetSchema).max(6, "Maximum 6 images allowed"),
+  images: z.array(ImageAssetSchema).max(6, "Maximum 6 images allowed"),
 });
 
-export type ProductUpsertInput = z.infer<typeof productUpsertSchema>;
+export type ProductUpsertInput = z.infer<typeof ProductUpsertSchema>;
 
-export const categorySchema = z.object({
+export const CategorySchema = z.object({
   id: z.coerce.number().int().positive().optional(),
   displayName: z.string().trim().min(1, "Category name is required"),
   slug: z.string().trim().min(1).optional(),
@@ -66,9 +68,9 @@ export const categorySchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export type CategoryInput = z.infer<typeof categorySchema>;
+export type CategoryInput = z.infer<typeof CategorySchema>;
 
-export const heroReelSchema = z.object({
+export const HeroReelSchema = z.object({
   id: z.coerce.number().int().positive().optional(),
   title: z.string().trim().min(1, "Title is required"),
   caption: z.string().trim().default(""),
@@ -78,4 +80,4 @@ export const heroReelSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export type HeroReelInput = z.infer<typeof heroReelSchema>;
+export type HeroReelInput = z.infer<typeof HeroReelSchema>;
