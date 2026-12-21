@@ -480,18 +480,20 @@ export async function deleteHeroReelAction(id: number) {
 
   const [existingReel] = await db
     .select({
-      id: heroSectionReels.id,
-      publicVideoFileId: heroSectionReels.publicVideoFileId,
+      id: heroSectionReelsTable.id,
+      publicVideoFileId: heroSectionReelsTable.publicVideoFileId,
     })
-    .from(heroSectionReels)
-    .where(eq(heroSectionReels.id, id))
+    .from(heroSectionReelsTable)
+    .where(eq(heroSectionReelsTable.id, id))
     .limit(1);
 
   if (!existingReel) {
     throw new Error("Hero reel not found");
   }
 
-  await db.delete(heroSectionReels).where(eq(heroSectionReels.id, id));
+  await db
+    .delete(heroSectionReelsTable)
+    .where(eq(heroSectionReelsTable.id, id));
 
   await deleteImageKitFilesByIds([existingReel.publicVideoFileId]);
 
