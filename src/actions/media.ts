@@ -4,11 +4,11 @@ import { getUploadAuthParams } from "@imagekit/next/server";
 import { requireShopAdmin } from "@/lib/auth/guards"; // match your actual guard path
 import {
   PublicUploadAuthSchema,
-  type PublicUploadAuthInput,
+  type PublicUploadAuthInputType,
 } from "@/lib/validations/catalog";
 
 export async function getPublicMediaUploadAuthAction(
-  input: PublicUploadAuthInput,
+  input: PublicUploadAuthInputType,
 ) {
   await requireShopAdmin();
 

@@ -32,7 +32,7 @@ export const PublicUploadAuthSchema = z
     }
   });
 
-export type PublicUploadAuthInput = z.infer<typeof PublicUploadAuthSchema>;
+export type PublicUploadAuthInputType = z.infer<typeof PublicUploadAuthSchema>;
 
 export const ImageAssetSchema = z.object({
   filePath: z.string().min(1),
@@ -58,7 +58,7 @@ export const ProductUpsertSchema = z.object({
   images: z.array(ImageAssetSchema).max(6, "Maximum 6 images allowed"),
 });
 
-export type ProductUpsertInput = z.infer<typeof ProductUpsertSchema>;
+export type ProductUpsertInputType = z.infer<typeof ProductUpsertSchema>;
 
 export const CategorySchema = z.object({
   id: z.coerce.number().int().positive().optional(),
@@ -68,19 +68,20 @@ export const CategorySchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export type CategoryInput = z.infer<typeof CategorySchema>;
+export type CategoryInputType = z.infer<typeof CategorySchema>;
 
 export const HeroReelSchema = z.object({
   id: z.coerce.number().int().positive().optional(),
-  title: z.string().trim().min(1, "Title is required"),
+  productId: z.coerce.number().int().positive().nullable().optional(),
   caption: z.string().trim().default(""),
   mediaType: z.enum(["VIDEO", "IMAGE"]).default("VIDEO"),
   publicVideoObjectKey: z.string().trim().min(1, "Video file path is required"),
   publicVideoFileId: z.string().min(1).nullable().optional(),
-  isActive: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().min(1).default(1),
+  activeFlag: z.boolean().default(true),
 });
 
-export type HeroReelInput = z.infer<typeof HeroReelSchema>;
+export type HeroReelInputType = z.infer<typeof HeroReelSchema>;
 
 export const ToggleProductFieldSchema = z.enum([
   "isActive",

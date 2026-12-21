@@ -9,15 +9,18 @@ import {
   productsTable,
   productImagesTable,
   categoriesTable,
+  heroSectionReelsTable,
 } from "@/db/schema";
 import { requireShopAdmin } from "@/lib/auth/guards";
 import { slugify } from "@/lib/format";
 import {
   ProductUpsertSchema,
-  type ProductUpsertInput,
+  type ProductUpsertInputType,
   ToggleProductFieldSchema,
-  CategoryInput,
+  CategoryInputType,
   CategorySchema,
+  HeroReelInputType,
+  HeroReelSchema,
 } from "@/lib/validations/catalog";
 
 let client: ImageKit | null = null;
@@ -65,7 +68,9 @@ export async function deleteImageKitFilesByIds(
   }
 }
 
-export async function createOrUpdateProductAction(input: ProductUpsertInput) {
+export async function createOrUpdateProductAction(
+  input: ProductUpsertInputType,
+) {
   await requireShopAdmin();
 
   const parsed = ProductUpsertSchema.safeParse(input);
@@ -109,7 +114,7 @@ export async function createOrUpdateProductAction(input: ProductUpsertInput) {
 
   await db.transaction(async (tx) => {
     if (data.id) {
-      // 1. Fetch existing slug + image fileIds for diffing
+      // fetch existing slug + image fileIds for diffing
       const [existingProduct] = await tx
         .select({ id: productsTable.id, slug: productsTable.slug })
         .from(productsTable)
@@ -141,7 +146,7 @@ export async function createOrUpdateProductAction(input: ProductUpsertInput) {
         }
       }
 
-      // 2. Update product row
+      // update product row
       await tx
         .update(productsTable)
         .set({
@@ -157,13 +162,13 @@ export async function createOrUpdateProductAction(input: ProductUpsertInput) {
         })
         .where(eq(productsTable.id, data.id));
 
-      // 3. Replace product_images rows in submitted order
+      // replace product_images rows in submitted order
       await tx
         .delete(productImagesTable)
         .where(eq(productImagesTable.productId, data.id));
       savedProductId = data.id;
     } else {
-      // Create new product row
+      // create new product row
       const [created] = await tx
         .insert(productsTable)
         .values({
@@ -194,7 +199,7 @@ export async function createOrUpdateProductAction(input: ProductUpsertInput) {
     }
   });
 
-  // Delete orphaned files from ImageKit ONLY after Postgres commits
+  // delete orphaned files from imageKit only after Postgres commits
   await deleteImageKitFilesByIds(removedFileIds);
 
   revalidatePath("/");
@@ -272,19 +277,16 @@ export async function deleteProductAction(id: number) {
     );
   }
 
-  // 1. Collect all ImageKit fileIds before deleting the product row
   const existingImages = await db
     .select({ publicObjectFileId: productImagesTable.publicObjectFileId })
     .from(productImagesTable)
     .where(eq(productImagesTable.productId, id));
 
-  // we want only ids array
   const fileIdsToDeleteArray: Array<string | null> = [];
   for (const imageObj of existingImages) {
     fileIdsToDeleteArray.push(imageObj.publicObjectFileId);
   }
 
-  // 2. Delete the product row (product_images rows cascade automatically)
   const [deletedProduct] = await db
     .delete(productsTable)
     .where(eq(productsTable.id, id))
@@ -294,16 +296,14 @@ export async function deleteProductAction(id: number) {
     throw new Error("Product not found");
   }
 
-  // 3. Delete orphaned files from ImageKit AFTER Postgres delete succeeds
   await deleteImageKitFilesByIds(fileIdsToDeleteArray);
 
-  // 4. Refresh cached pages
   revalidatePath("/");
   revalidatePath("/catalog");
   revalidatePath("/admin/products");
 }
 
-export async function upsertCategoryAction(input: CategoryInput) {
+export async function upsertCategoryAction(input: CategoryInputType) {
   await requireShopAdmin();
 
   const parsed = CategorySchema.safeParse(input);
@@ -313,7 +313,6 @@ export async function upsertCategoryAction(input: CategoryInput) {
 
   const data = parsed.data;
 
-  // Generate slug from manual slug if provided, otherwise from displayName
   let rawSlugSource = data.displayName;
   if (data.slug) {
     rawSlugSource = data.slug;
@@ -324,10 +323,8 @@ export async function upsertCategoryAction(input: CategoryInput) {
     throw new Error("Could not generate a valid slug from category name");
   }
 
-  // Check if another category already owns this slug
   let existingWithSlug;
   if (data.id) {
-    // Editing: ignore this category's own row
     existingWithSlug = await db
       .select({ id: categoriesTable.id })
       .from(categoriesTable)
@@ -339,7 +336,6 @@ export async function upsertCategoryAction(input: CategoryInput) {
       )
       .limit(1);
   } else {
-    // Creating: check all rows
     existingWithSlug = await db
       .select({ id: categoriesTable.id })
       .from(categoriesTable)
@@ -390,4 +386,115 @@ export async function upsertCategoryAction(input: CategoryInput) {
   revalidatePath("/admin/products");
 
   return { id: savedCategoryId, slug: finalSlug };
+}
+
+export async function upsertHeroReelAction(input: HeroReelInputType) {
+  await requireShopAdmin();
+
+  const parsed = HeroReelSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(
+      parsed.error.issues[0]?.message ?? "Invalid hero reel data",
+    );
+  }
+
+  const data = parsed.data;
+  let oldFileIdToDelete: string | null = null;
+  let savedReelId: number;
+
+  if (data.id) {
+    const [existingReel] = await db
+      .select({
+        id: heroSectionReelsTable.id,
+        publicVideoFileId: heroSectionReelsTable.publicVideoFileId,
+      })
+      .from(heroSectionReelsTable)
+      .where(eq(heroSectionReelsTable.id, data.id))
+      .limit(1);
+
+    if (!existingReel) {
+      throw new Error("Hero reel not found");
+    }
+
+    const existingFileId = existingReel.publicVideoFileId;
+    let nextFileId: string | null = null;
+
+    if (data.publicVideoFileId) {
+      nextFileId = data.publicVideoFileId;
+    }
+
+    if (existingFileId && existingFileId) {
+      oldFileIdToDelete = existingFileId;
+    }
+
+    await db
+      .update(heroSectionReelsTable)
+      .set({
+        productId: data.productId,
+        caption: data.caption,
+        publicVideoObjectKey: data.publicVideoObjectKey,
+        sortOrder: data.sortOrder,
+        activeFlag: data.activeFlag,
+        mediaType: data.mediaType,
+        publicVideoFileId: nextFileId,
+      })
+      .where(eq(heroSectionReelsTable.id, data.id));
+
+    savedReelId = existingReel.id;
+  } else {
+    let nextFileId: string | null = null;
+    if (data.publicVideoFileId) {
+      nextFileId = data.publicVideoFileId;
+    }
+    const [created] = await db
+      .insert(heroSectionReelsTable)
+      .values({
+        productId: data.productId,
+        caption: data.caption,
+        publicVideoObjectKey: data.publicVideoObjectKey,
+        sortOrder: data.sortOrder,
+        activeFlag: data.activeFlag,
+        mediaType: data.mediaType,
+        publicVideoFileId: nextFileId,
+      })
+      .returning({ id: heroSectionReelsTable.id });
+
+    savedReelId = created.id;
+  }
+
+  await deleteImageKitFilesByIds([oldFileIdToDelete]);
+
+  // 5. Refresh cached pages
+  revalidatePath("/");
+  revalidatePath("/admin/hero-video");
+
+  return { id: savedReelId };
+}
+
+export async function deleteHeroReelAction(id: number) {
+  await requireShopAdmin();
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error("Invalid hero reel ID");
+  }
+
+  const [existingReel] = await db
+    .select({
+      id: heroSectionReels.id,
+      publicVideoFileId: heroSectionReels.publicVideoFileId,
+    })
+    .from(heroSectionReels)
+    .where(eq(heroSectionReels.id, id))
+    .limit(1);
+
+  if (!existingReel) {
+    throw new Error("Hero reel not found");
+  }
+
+  await db.delete(heroSectionReels).where(eq(heroSectionReels.id, id));
+
+  await deleteImageKitFilesByIds([existingReel.publicVideoFileId]);
+
+  revalidatePath("/");
+  revalidatePath("/admin/hero-video");
 }
