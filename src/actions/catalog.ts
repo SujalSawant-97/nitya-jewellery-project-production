@@ -5,12 +5,19 @@ import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { productsTable, productImagesTable } from "@/db/schema";
+import {
+  productsTable,
+  productImagesTable,
+  categoriesTable,
+} from "@/db/schema";
 import { requireShopAdmin } from "@/lib/auth/guards";
 import { slugify } from "@/lib/format";
 import {
   ProductUpsertSchema,
   type ProductUpsertInput,
+  ToggleProductFieldSchema,
+  CategoryInput,
+  CategorySchema,
 } from "@/lib/validations/catalog";
 
 let client: ImageKit | null = null;
@@ -199,4 +206,188 @@ export async function createOrUpdateProductAction(input: ProductUpsertInput) {
   }
 
   return { id: savedProductId!, slug: finalSlug };
+}
+
+type ToggleableProductField = "isActive" | "isFeatured" | "isRentable";
+
+export async function toggleProductStatusAction(
+  id: number,
+  field: ToggleableProductField,
+) {
+  await requireShopAdmin();
+
+  const parsedField = ToggleProductFieldSchema.safeParse(field);
+  if (!parsedField.success) {
+    throw new Error("Invalid product field to toggle");
+  }
+
+  const [existingProduct] = await db
+    .select({
+      slug: productsTable.slug,
+      isActive: productsTable.isActive,
+      isFeatured: productsTable.isFeatured,
+      isRentable: productsTable.isRentable,
+    })
+    .from(productsTable)
+    .where(eq(productsTable.id, id))
+    .limit(1);
+
+  if (!existingProduct) {
+    throw new Error("Product not found");
+  }
+
+  if (parsedField.data === "isActive") {
+    await db
+      .update(productsTable)
+      .set({ isActive: !existingProduct.isActive })
+      .where(eq(productsTable.id, id));
+  } else if (parsedField.data === "isFeatured") {
+    await db
+      .update(productsTable)
+      .set({ isFeatured: !existingProduct.isFeatured })
+      .where(eq(productsTable.id, id));
+  } else {
+    await db
+      .update(productsTable)
+      .set({ isRentable: !existingProduct.isRentable })
+      .where(eq(productsTable.id, id));
+  }
+
+  revalidatePath("/");
+  revalidatePath("/catalog");
+  revalidatePath("/admin/products");
+  revalidatePath(`/product/${existingProduct.slug}`);
+}
+
+export async function deleteProductAction(id: number) {
+  const session = await requireShopAdmin();
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error("Invalid product ID");
+  }
+
+  if (session.role === "DEMO_ADMIN" && id <= 10) {
+    throw new Error(
+      "Demo admin accounts cannot delete the initial seeded products.",
+    );
+  }
+
+  // 1. Collect all ImageKit fileIds before deleting the product row
+  const existingImages = await db
+    .select({ publicObjectFileId: productImagesTable.publicObjectFileId })
+    .from(productImagesTable)
+    .where(eq(productImagesTable.productId, id));
+
+  // we want only ids array
+  const fileIdsToDeleteArray: Array<string | null> = [];
+  for (const imageObj of existingImages) {
+    fileIdsToDeleteArray.push(imageObj.publicObjectFileId);
+  }
+
+  // 2. Delete the product row (product_images rows cascade automatically)
+  const [deletedProduct] = await db
+    .delete(productsTable)
+    .where(eq(productsTable.id, id))
+    .returning({ id: productsTable.id });
+
+  if (!deletedProduct) {
+    throw new Error("Product not found");
+  }
+
+  // 3. Delete orphaned files from ImageKit AFTER Postgres delete succeeds
+  await deleteImageKitFilesByIds(fileIdsToDeleteArray);
+
+  // 4. Refresh cached pages
+  revalidatePath("/");
+  revalidatePath("/catalog");
+  revalidatePath("/admin/products");
+}
+
+export async function upsertCategoryAction(input: CategoryInput) {
+  await requireShopAdmin();
+
+  const parsed = CategorySchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? "Invalid category data");
+  }
+
+  const data = parsed.data;
+
+  // Generate slug from manual slug if provided, otherwise from displayName
+  let rawSlugSource = data.displayName;
+  if (data.slug) {
+    rawSlugSource = data.slug;
+  }
+
+  const finalSlug = slugify(rawSlugSource);
+  if (!finalSlug) {
+    throw new Error("Could not generate a valid slug from category name");
+  }
+
+  // Check if another category already owns this slug
+  let existingWithSlug;
+  if (data.id) {
+    // Editing: ignore this category's own row
+    existingWithSlug = await db
+      .select({ id: categoriesTable.id })
+      .from(categoriesTable)
+      .where(
+        and(
+          eq(categoriesTable.slug, finalSlug),
+          ne(categoriesTable.id, data.id),
+        ),
+      )
+      .limit(1);
+  } else {
+    // Creating: check all rows
+    existingWithSlug = await db
+      .select({ id: categoriesTable.id })
+      .from(categoriesTable)
+      .where(eq(categoriesTable.slug, finalSlug))
+      .limit(1);
+  }
+
+  if (existingWithSlug.length > 0) {
+    throw new Error("A category with this name or slug already exists");
+  }
+
+  let savedCategoryId: number;
+
+  if (data.id) {
+    const [updated] = await db
+      .update(categoriesTable)
+      .set({
+        displayName: data.displayName,
+        slug: finalSlug,
+        sortOrder: data.sortOrder,
+        isActive: data.isActive,
+      })
+      .where(eq(categoriesTable.id, data.id))
+      .returning({ id: categoriesTable.id });
+
+    if (!updated) {
+      throw new Error("Category not found");
+    }
+
+    savedCategoryId = updated.id;
+  } else {
+    const [created] = await db
+      .insert(categoriesTable)
+      .values({
+        displayName: data.displayName,
+        slug: finalSlug,
+        sortOrder: data.sortOrder,
+        isActive: data.isActive,
+      })
+      .returning({ id: categoriesTable.id });
+
+    savedCategoryId = created.id;
+  }
+
+  revalidatePath("/");
+  revalidatePath("/catalog");
+  revalidatePath("/admin/categories");
+  revalidatePath("/admin/products");
+
+  return { id: savedCategoryId, slug: finalSlug };
 }

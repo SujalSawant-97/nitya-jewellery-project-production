@@ -81,3 +81,9 @@ export const HeroReelSchema = z.object({
 });
 
 export type HeroReelInput = z.infer<typeof HeroReelSchema>;
+
+export const ToggleProductFieldSchema = z.enum([
+  "isActive",
+  "isFeatured",
+  "isRentable",
+]);
