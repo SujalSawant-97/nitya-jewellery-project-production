@@ -4,7 +4,7 @@ import ImageKit from "@imagekit/nodejs";
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
-import { db } from "@/db";
+import { db, withTransaction } from "@/db";
 import {
   productsTable,
   productImagesTable,
@@ -112,7 +112,7 @@ export async function createOrUpdateProductAction(
   let savedProductId: number;
   let previousSlug: string | null = null;
 
-  await db.transaction(async (tx) => {
+  await withTransaction(async (tx) => {
     if (data.id) {
       // fetch existing slug + image fileIds for diffing
       const [existingProduct] = await tx

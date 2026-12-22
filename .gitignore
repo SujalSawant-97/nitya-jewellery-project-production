@@ -45,4 +45,5 @@ docs/commit.txt
 docs/.DS_Store
 docs/raw-planning/.DS_Store
 .DS_Store
-.DS_Store
+.
+src/app/(admin)/(protected)/admin/MediaUploaderTest.tsx
