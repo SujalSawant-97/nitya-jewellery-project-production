@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { requireShopAdminPage } from "@/lib/auth/guards";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import MediaUploader from "@/components/custome/media-uploader";
+import MediaUploaderTest from "../MediaUploaderTest";
 export const instant = false;
 
 const ShopSettingsPage = async () => {
@@ -29,6 +31,7 @@ const ShopSettingsPage = async () => {
         <p className="text-sm text-muted-foreground">For admins only</p>
       </div>
       <StoreSettingsForm data={data} />
+      {/* <MediaUploaderTest /> */}
       {session.role === "SUPERADMIN" && (
         <div>
           <Link
