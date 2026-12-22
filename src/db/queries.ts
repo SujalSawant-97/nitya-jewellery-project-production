@@ -278,3 +278,32 @@ export async function getAdminHeroReel() {
 
   return reel ?? null;
 }
+
+// admin product list: fetches ALL products
+export async function getAdminProducts() {
+  const rows = await db
+    .select({
+      id: productsTable.id,
+      title: productsTable.title,
+      slug: productsTable.slug,
+      salePrice: productsTable.salePrice,
+      stockQuantity: productsTable.stockQuantity,
+      isActive: productsTable.isActive,
+      isFeatured: productsTable.isFeatured,
+      isRentable: productsTable.isRentable,
+      categoryName: categoriesTable.displayName,
+      primaryImageKey: productImagesTable.publicObjectKey,
+    })
+    .from(productsTable)
+    .leftJoin(categoriesTable, eq(productsTable.categoryId, categoriesTable.id))
+    .leftJoin(
+      productImagesTable,
+      and(
+        eq(productImagesTable.productId, productsTable.id),
+        eq(productImagesTable.sortOrder, 1),
+      ),
+    )
+    .orderBy(desc(productsTable.id));
+
+  return rows;
+}
