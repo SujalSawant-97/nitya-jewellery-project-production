@@ -500,3 +500,42 @@ export async function deleteHeroReelAction(id: number) {
   revalidatePath("/");
   revalidatePath("/admin/hero-video");
 }
+
+export async function deleteCategoryAction(id: number) {
+  await requireShopAdmin();
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error("Invalid category ID.");
+  }
+
+  // check if the category exists
+  const [existingCategory] = await db
+    .select({ id: categoriesTable.id, slug: categoriesTable.slug })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.id, id))
+    .limit(1);
+
+  if (!existingCategory) {
+    throw new Error("Category not found.");
+  }
+
+  // block deletion if any product is still linked to this category
+  const [linkedProduct] = await db
+    .select({ id: productsTable.id })
+    .from(productsTable)
+    .where(eq(productsTable.categoryId, id))
+    .limit(1);
+
+  if (linkedProduct) {
+    throw new Error(
+      "Cannot delete this category because some products still use it. Move or delete those products first.",
+    );
+  }
+
+  await db.delete(categoriesTable).where(eq(categoriesTable.id, id));
+
+  revalidatePath("/admin/categories");
+  revalidatePath("/admin/products");
+  revalidatePath("/");
+  revalidatePath("/catalog");
+}
