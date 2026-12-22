@@ -1,3 +1,5 @@
+export const instant = false;
+
 import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
