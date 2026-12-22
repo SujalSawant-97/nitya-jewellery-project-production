@@ -1,7 +1,7 @@
 import React from "react";
 import { db } from "@/db";
 import { storeSettingsTable } from "@/db/schema";
-import StoreSettingsForm from "@/components/custome/store-settings-form";
+import StoreSettingsForm from "@/components/custome/admin/store-settings-form";
 import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";

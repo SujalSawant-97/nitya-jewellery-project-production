@@ -25,7 +25,7 @@ import {
 
 let client: ImageKit | null = null;
 
-export function getImageKitClient(): ImageKit {
+export async function getImageKitClient(): Promise<ImageKit> {
   if (client) {
     return client;
   }
@@ -56,7 +56,7 @@ export async function deleteImageKitFilesByIds(
     return;
   }
 
-  const client = getImageKitClient();
+  const client = await getImageKitClient();
 
   // delete
   for (const fileId of IdsUniqueArray) {

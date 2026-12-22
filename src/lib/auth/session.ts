@@ -1,3 +1,5 @@
+export const instant = false;
+
 //* session helper individual function
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";

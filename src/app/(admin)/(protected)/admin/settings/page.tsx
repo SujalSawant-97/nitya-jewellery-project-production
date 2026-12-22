@@ -1,13 +1,14 @@
+export const instant = false;
+
 import { db } from "@/db";
 import { storeSettingsTable } from "@/db/schema";
-import StoreSettingsForm from "@/components/custome/store-settings-form";
+import StoreSettingsForm from "@/components/custome/admin/store-settings-form";
 import { eq } from "drizzle-orm";
 import { requireShopAdminPage } from "@/lib/auth/guards";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import MediaUploader from "@/components/custome/media-uploader";
+import MediaUploader from "@/components/custome/admin/media-uploader";
 import MediaUploaderTest from "../MediaUploaderTest";
-export const instant = false;
 
 const ShopSettingsPage = async () => {
   // fetch store settings data

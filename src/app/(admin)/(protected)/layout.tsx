@@ -1,3 +1,5 @@
+export const instant = false;
+
 import { logoutAction } from "@/actions/auth";
 import { requireShopAdminPage } from "@/lib/auth/guards";
 

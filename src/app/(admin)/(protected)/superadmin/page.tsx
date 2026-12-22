@@ -1,9 +1,10 @@
+export const instant = false;
+
 import { requireSuperAdminPage } from "@/lib/auth/guards";
 import { settingsAuditLogsTable, staffUserTable } from "@/db/schema";
 import { db } from "@/db";
 import { eq } from "drizzle-orm";
-import PasswordResetForm from "@/components/custome/password-reset-form";
-export const instant = false;
+import PasswordResetForm from "@/components/custome/superadmin/password-reset-form";
 
 const SuperadminPage = async () => {
   await requireSuperAdminPage();
